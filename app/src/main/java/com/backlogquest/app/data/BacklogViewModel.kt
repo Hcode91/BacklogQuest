@@ -325,6 +325,38 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         showToast("ADDED TO WISHLIST\n${r.title} · $platform")
     }
 
+    /** The source games added from the All games tab are listed under. */
+    val MAME_SOURCE = "MAME"
+
+    /** Adds a game from the All games tab (MAME's lists) to your wishlist, on [platform]. */
+    fun addCatalogueToWishlist(e: Catalogue.Entry, platform: String, url: String) {
+        val id = "mame:${platform.lowercase()}:${e.set}"
+        val same = csvLists.firstOrNull { WishImport.sourceOf(it) == MAME_SOURCE && it.platform.equals(platform, ignoreCase = true) }
+        if (same?.games?.any { it.id == id } == true) {
+            showToast("ALREADY ON YOUR WISHLIST\n${e.title}")
+            return
+        }
+        val list = CsvList(
+            same?.platform ?: platform, same?.file ?: "mame",
+            same?.games.orEmpty() + CsvGame(id, e.title, url, emptyList()), source = MAME_SOURCE,
+        )
+        csvLists = WishImport.merge(csvLists, listOf(list))
+        update { s -> s.copy(hiddenWish = s.hiddenWish - id) }
+        rebuildRef()
+        saveImports()
+        showToast("ADDED TO WISHLIST\n${e.title} · $platform")
+    }
+
+    /** Adds a game from the All games tab to your backlog, on [platform], played on [device]. */
+    fun addCatalogueToBacklog(e: Catalogue.Entry, platform: String, device: String) {
+        val g = Game(
+            id = newId(), title = e.title, device = device, status = "backlog", platform = platform,
+            addedAt = today(), order = System.currentTimeMillis(),
+        )
+        update { s -> s.copy(games = s.games + g) }
+        showToast("ADDED TO BACKLOG\n${e.title} · $platform")
+    }
+
     fun removeCsvList(list: CsvList) {
         csvLists = csvLists.filter { it !== list }
         // Pictures of games only that list had; your other wishlist games keep theirs.
