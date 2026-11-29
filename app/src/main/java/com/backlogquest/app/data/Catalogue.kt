@@ -11,7 +11,7 @@ import java.util.zip.GZIPInputStream
 /**
  * Every game for a platform, from MAME: the games on each arcade board (NAOMI, NAOMI 2,
  * Atomiswave, System SP, Neo Geo, the whole arcade) and the software lists of consoles,
- * computers and PocketPlug machines. Built by tools/mame_catalogue.py into assets/catalogue.gz:
+ * computers and PocketPlug machines. Built by tools/mame_catalogue.py into assets/catalogue.dat:
  * a first line saying what's there, then one line per platform, so only the platform shown is read.
  */
 object Catalogue {
@@ -31,12 +31,22 @@ object Catalogue {
 
     class Info(val platform: String, val from: String, val count: Int)
 
-    const val ASSET = "catalogue.gz"
+    /**
+     * Gzipped, but not named .gz: the Android build unpacks assets ending in .gz and drops the
+     * extension, so the app would look for a file that isn't there.
+     */
+    const val ASSET = "catalogue.dat"
 
     private var index: Pair<String, Map<String, Info>>? = null
 
-    private fun open(ctx: Context): BufferedReader =
-        BufferedReader(InputStreamReader(GZIPInputStream(ctx.assets.open(ASSET)), Charsets.UTF_8), 1 shl 16)
+    private fun open(ctx: Context): BufferedReader {
+        // Read gzipped or, if the build ever unpacked it, plain.
+        val raw = java.io.BufferedInputStream(ctx.assets.open(ASSET), 1 shl 16)
+        raw.mark(2)
+        val gz = raw.read() == 0x1f && raw.read() == 0x8b
+        raw.reset()
+        return BufferedReader(InputStreamReader(if (gz) GZIPInputStream(raw, 1 shl 16) else raw, Charsets.UTF_8), 1 shl 16)
+    }
 
     /** Which platforms have a list, and the MAME version's date. */
     @Synchronized

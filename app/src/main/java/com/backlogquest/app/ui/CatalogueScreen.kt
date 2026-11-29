@@ -49,7 +49,8 @@ import kotlinx.coroutines.withContext
 fun CatalogueScreen(vm: BacklogViewModel) {
     val s = vm.state
     val ctx = LocalContext.current
-    val index = remember { runCatching { Catalogue.index(ctx) }.getOrNull() }
+    val loaded = remember { runCatching { Catalogue.index(ctx) } }
+    val index = loaded.getOrNull()
     val available = index?.second.orEmpty()
     val matcher = remember(s.platforms) { Platforms.Matcher(s.platforms) }
     // Your platforms that have a list first (in your order), then every other list.
@@ -61,7 +62,7 @@ fun CatalogueScreen(vm: BacklogViewModel) {
         available.keys.filter { it !in taken }.sorted().map { it to it }
     }
     val withoutList = remember(s.platforms, available) {
-        s.platforms.filter { p -> Catalogue.nameFor(p, available.keys, matcher) == null && p in Platforms.pocketPlugSets }
+        if (available.isEmpty()) emptyList() else s.platforms.filter { p -> Catalogue.nameFor(p, available.keys, matcher) == null && p in Platforms.pocketPlugSets }
     }
 
     // (your platform's name, the catalogue's name)
@@ -123,7 +124,12 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                         "PocketPlug machines. Tap a game to look it up.",
                 )
                 if (choice == null) {
-                    Panel { Hint("No game lists found in this build.") }
+                    Panel {
+                        Hint(
+                            "Couldn't read the game lists in this build" +
+                                (loaded.exceptionOrNull()?.let { ": " + (it.message ?: it.javaClass.simpleName) } ?: "."),
+                        )
+                    }
                 } else {
                     Tile(Modifier.fillMaxWidth(), onClick = { choosing = true }, padding = 10.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

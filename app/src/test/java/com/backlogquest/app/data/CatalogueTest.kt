@@ -9,7 +9,7 @@ import java.io.InputStreamReader
 import java.util.zip.GZIPInputStream
 
 class CatalogueTest {
-    private val asset = listOf("src/main/assets/catalogue.gz", "app/src/main/assets/catalogue.gz").map(::File).first { it.exists() }
+    private val asset = listOf("src/main/assets/catalogue.dat", "app/src/main/assets/catalogue.dat").map(::File).first { it.exists() }
 
     @Test fun indexListsTheObscureOnes() {
         val line = BufferedReader(InputStreamReader(GZIPInputStream(asset.inputStream()))).use { it.readLine() }

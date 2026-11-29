@@ -2,7 +2,7 @@
 """Builds BacklogQuest's "All games" lists from a MAME source checkout.
 
     python3 tools/mame_catalogue.py <mame checkout> app/src/main/java/com/backlogquest/app/data/Platforms.kt \
-        app/src/main/assets/catalogue.json.gz
+        app/src/main/assets/catalogue.dat
 
 Where the games come from:
 - Arcade boards (Sega NAOMI, NAOMI 2, Atomiswave, System SP, Neo Geo and the whole arcade): MAME's
@@ -11,7 +11,7 @@ Where the games come from:
   lists (hash/*.xml). For a PocketPlug machine the lists are the ones its MAME driver uses.
 - A PocketPlug machine with no software list has its games built in: it gets none here.
 
-Output, gzipped text: a first line of JSON {"mame": date, "platforms": {name: {"from": text,
+Output, gzipped text (named .dat: the Android build unpacks assets ending in .gz): a first line of JSON {"mame": date, "platforms": {name: {"from": text,
 "count": n}}}, then one line per platform: its name, a tab, and a JSON array of games, each
 [title, year, maker, set, parent, flags]. flags: "n" not working, "p" partly working. One line
 per platform lets the app read just the platform it shows.
