@@ -1,5 +1,11 @@
 package com.backlogquest.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.backlogquest.app.data.normTitle
+import com.backlogquest.app.data.Catalogue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -190,6 +196,7 @@ private fun PlatformRow(platform: String, games: List<Game>, onOpen: (Game) -> U
 /**
  * Choose a game to play on [platform]: from your backlog or wishlist. Games for that platform
  * are listed first; "Everything" lists the rest too, and picking one of those files it under this platform.
+ * Then every other game for the platform (the All games list, from MAME), for platforms that have one.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -215,6 +222,28 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         vm.ref.wishlist.filter { it.id !in s.hiddenWish && hit(it.title) && (everything || matcher.has(it, platform)) }
             .sortedBy { it.title.lowercase() }
     }
+    // Every game for the platform (All games tab), less the ones already in your backlog,
+    // wishlist or games, and other versions of the same game.
+    val ctx = LocalContext.current
+    val catName = remember(platform) {
+        runCatching { Catalogue.nameFor(platform, Catalogue.index(ctx).second.keys, matcher) }.getOrNull()
+    }
+    var catalogue by remember { mutableStateOf<List<Catalogue.Entry>?>(null) }
+    LaunchedEffect(catName) {
+        catalogue = if (catName == null) emptyList()
+        else withContext(Dispatchers.IO) { runCatching { Catalogue.games(ctx, catName) }.getOrDefault(emptyList()) }
+    }
+    val haveTitles = remember(s.games, vm.ref.wishlist, s.hiddenWish) {
+        (s.games.map { it.title } + vm.ref.wishlist.filter { it.id !in s.hiddenWish }.map { it.title })
+            .map { normTitle(Catalogue.plainTitle(it)) }.toSet()
+    }
+    val others = remember(catalogue, haveTitles, q) {
+        catalogue.orEmpty().filter {
+            !it.isVersion && normTitle(Catalogue.plainTitle(it.title)) !in haveTitles &&
+                (q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.maker.contains(q, ignoreCase = true))
+        }
+    }
+
     fun done(title: String) {
         vm.showToast("NOW PLAYING\n$title")
         onDismiss()
@@ -239,11 +268,23 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         done(w.title)
     }
 
+    fun playOther(e: Catalogue.Entry) {
+        val g = Game(
+            id = newId(), title = e.title, device = device, status = "playing", platform = platform,
+            addedAt = today(), order = System.currentTimeMillis(),
+        )
+        vm.update { st -> st.copy(games = st.games + g) }
+        done(e.title)
+    }
+
     // Random pick: from the backlog games showing (this platform, or everything / search),
-    // else from the wishlist ones. Shown as a suggestion first, so you can roll again.
+    // else from the wishlist ones; or, with RANDOM FROM ALL GAMES, from every other game for the
+    // platform. Shown as a suggestion first, so you can roll again.
     var rolled by remember { mutableStateOf<Any?>(null) }
+    var rolledAll by remember { mutableStateOf(false) }
+    fun pool(): List<Any> = if (rolledAll) others else backlog.ifEmpty { wishlist }
     fun roll() {
-        val pool: List<Any> = backlog.ifEmpty { wishlist }
+        val pool = pool()
         val choices = if (pool.size > 1) pool.filter { it != rolled } else pool
         rolled = choices.randomOrNull()
     }
@@ -273,12 +314,20 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
                         colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
                     )
                     if (backlog.isNotEmpty() || wishlist.isNotEmpty()) {
-                        PixelButton("RANDOM GAME", Modifier.fillMaxWidth(), kind = BtnKind.B) { roll() }
+                        PixelButton("RANDOM GAME", Modifier.fillMaxWidth(), kind = BtnKind.B) { rolledAll = false; roll() }
+                    }
+                    if (others.isNotEmpty()) {
+                        PixelButton("RANDOM FROM ALL GAMES", Modifier.fillMaxWidth(), kind = BtnKind.B) { rolledAll = true; roll() }
                     }
                     rolled?.let { r ->
-                        val title = (r as? Game)?.title ?: (r as WishItem).title
-                        val about = if (r is Game) "From your backlog · " + r.platform.ifBlank { deviceName(s, r.device) }
-                        else "From your wishlist · " + (r as WishItem).platforms.joinToString(", ")
+                        val title = when (r) { is Game -> r.title; is WishItem -> r.title; else -> (r as Catalogue.Entry).title }
+                        val about = when (r) {
+                            is Game -> "From your backlog · " + r.platform.ifBlank { deviceName(s, r.device) }
+                            is WishItem -> "From your wishlist · " + r.platforms.joinToString(", ")
+                            else -> "From all $platform games" + (r as Catalogue.Entry).let { e ->
+                                listOf(e.year, e.maker).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isBlank()) "" else " · $it" }
+                            }
+                        }
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, BQ.B, RoundedCornerShape(10.dp))
                                 .background(BQ.Shell).padding(12.dp),
@@ -287,14 +336,18 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
                             Text("HOW ABOUT…", color = BQ.Muted, fontFamily = BQ.Mono, fontSize = 11.sp)
                             Text(title, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(about, color = BQ.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (r is WishItem) Hint("It'll be played on ${s.devices.firstOrNull { it.id == device }?.name ?: "your device"} (change it under From your wishlist).")
+                            if (r !is Game) Hint("It'll be played on ${s.devices.firstOrNull { it.id == device }?.name ?: "your device"} (change it under From your wishlist).")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PixelButton("PLAY IT", Modifier.weight(1f), kind = BtnKind.A) {
-                                    if (r is Game) playBacklog(r) else playWish(r as WishItem)
+                                    when (r) {
+                                        is Game -> playBacklog(r)
+                                        is WishItem -> playWish(r)
+                                        else -> playOther(r as Catalogue.Entry)
+                                    }
                                 }
                                 PixelButton(
                                     "ANOTHER", Modifier.weight(1f),
-                                    enabled = backlog.ifEmpty { wishlist }.size > 1,
+                                    enabled = pool().size > 1,
                                 ) { roll() }
                             }
                         }
@@ -324,6 +377,21 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
                 PickRow(w.title, w.platforms.joinToString(", ")) { playWish(w) }
             }
             if (wishlist.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${wishlist.size}. Search to narrow it down.") }
+
+            if (catName != null) {
+                item {
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionTitle("ALL $platform GAMES · ${if (catalogue == null) "…" else "%,d".format(others.size)}".uppercase())
+                        Hint("Every other game for $platform, from MAME (the All games tab). Picking one adds it to your games, played on ${s.devices.firstOrNull { it.id == device }?.name ?: "your device"}.")
+                    }
+                }
+                if (catalogue == null) item { Hint("Loading…") }
+                else if (others.isEmpty()) item { Hint(if (q.isEmpty()) "You have them all." else "Nothing matches.") }
+                items(others.take(LIST_MAX), key = { "c:" + it.set + "|" + it.title }) { e ->
+                    PickRow(e.title, listOf(e.year, e.maker).filter { it.isNotBlank() }.joinToString(" · ")) { playOther(e) }
+                }
+                if (others.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${"%,d".format(others.size)}. Search to narrow it down, or roll a random one.") }
+            }
             item { PixelButton("CLOSE", Modifier.padding(top = 8.dp), onClick = onDismiss) }
         }
     }
