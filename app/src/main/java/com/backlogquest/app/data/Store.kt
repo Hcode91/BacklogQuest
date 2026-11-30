@@ -63,6 +63,7 @@ object Store {
         o.put("achTotals", JSONObject().apply { s.achTotals.forEach { (k, v) -> put(k, v) } })
         o.put("achTotalsAt", s.achTotalsAt)
         o.put("histCovers", JSONObject().apply { s.histCovers.forEach { (k, v) -> put(k, v) } })
+        o.put("wishHours", JSONObject().apply { s.wishHours.forEach { (k, v) -> put(k, v) } })
         o.put("notFound", JSONArray().apply { s.notFound.forEach { put(it) } })
         o.put("psnId", s.psnId)
         o.put("platforms", JSONArray().apply { s.platforms.forEach { put(it) } })
@@ -124,6 +125,9 @@ object Store {
                 achTotalsAt = o.str("achTotalsAt"),
                 histCovers = o.optJSONObject("histCovers")?.let { h ->
                     h.keys().asSequence().associateWith { h.optString(it) }
+                } ?: emptyMap(),
+                wishHours = o.optJSONObject("wishHours")?.let { h ->
+                    h.keys().asSequence().associateWith { h.optDouble(it, 0.0) }.filterValues { it > 0 }
                 } ?: emptyMap(),
                 notFound = o.optJSONArray("notFound")?.let { a -> (0 until a.length()).map { a.strAt(it) }.toSet() } ?: emptySet(),
                 psnId = o.str("psnId"),

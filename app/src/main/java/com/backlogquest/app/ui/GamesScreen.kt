@@ -405,6 +405,7 @@ private class Missing(
     val pictures: List<BulkFetch.Pic>,
     val achievements: List<String>,
     val prices: List<String>,
+    val times: List<BulkFetch.Time>,
     /** Tried before without a result: keys in notFound, and wishlist ids marked as having no picture. */
     val triedKeys: Set<String>,
     val triedWish: Set<String>,
@@ -430,6 +431,7 @@ private fun BulkPanel(vm: BacklogViewModel, tab: String, rows: List<LibItem>) {
             val pictures = ArrayList<BulkFetch.Pic>()
             val achievements = ArrayList<String>()
             val prices = LinkedHashSet<String>()
+            val times = ArrayList<BulkFetch.Time>()
             val triedKeys = HashSet<String>()
             val triedWish = HashSet<String>()
             val wantPrices = tab == "wishlist" && st.itadKey.isNotBlank()
@@ -450,6 +452,10 @@ private fun BulkPanel(vm: BacklogViewModel, tab: String, rows: List<LibItem>) {
                             val key = BulkFetch.priceKey(g.title)
                             if (key in st.notFound) triedKeys += key else prices += g.title
                         }
+                        if (tab == "wishlist" && g.est <= 0) {
+                            val t = BulkFetch.Time.Own(g.id, g.title)
+                            if (t.key in st.notFound) triedKeys += t.key else times += t
+                        }
                     }
                     is LibItem.Hist -> {
                         val hk = historyKey(item.index, item.c)
@@ -468,10 +474,14 @@ private fun BulkPanel(vm: BacklogViewModel, tab: String, rows: List<LibItem>) {
                             val key = BulkFetch.priceKey(w.title)
                             if (key in st.notFound) triedKeys += key else prices += w.title
                         }
+                        if (w.hours <= 0) {
+                            val t = BulkFetch.Time.Wish(w.id, w.title)
+                            if (t.key in st.notFound) triedKeys += t.key else times += t
+                        }
                     }
                 }
             }
-            Missing(pictures, achievements, prices.toList(), triedKeys, triedWish)
+            Missing(pictures, achievements, prices.toList(), times, triedKeys, triedWish)
         }
     }
     val busy = vm.bulkBusy || vm.imageBusy || vm.priceBusy
@@ -504,13 +514,18 @@ private fun BulkPanel(vm: BacklogViewModel, tab: String, rows: List<LibItem>) {
                             vm.bulkAchievements(BulkFetch.first(m.achievements, count))
                         }
                     }
+                    if (m.times.isNotEmpty()) {
+                        PixelButton("HLTB TIMES · ${BulkFetch.label(count, m.times.size)}", kind = BtnKind.B) {
+                            vm.bulkTimes(BulkFetch.first(m.times, count))
+                        }
+                    }
                     if (m.prices.isNotEmpty()) {
                         PixelButton("PRICES · ${BulkFetch.label(count, m.prices.size)}", kind = BtnKind.B) {
                             vm.updatePrices(BulkFetch.first(m.prices, count), bulk = true)
                         }
                     }
                 }
-                if (m.pictures.isEmpty() && m.achievements.isEmpty() && m.prices.isEmpty()) {
+                if (m.pictures.isEmpty() && m.achievements.isEmpty() && m.prices.isEmpty() && m.times.isEmpty()) {
                     Hint("Nothing missing in this list" + if (m.triedKeys.isEmpty() && m.triedWish.isEmpty()) "." else ", apart from games tried before.")
                 }
                 val tried = m.triedKeys.size + m.triedWish.size

@@ -132,6 +132,8 @@ data class AppState(
     val prices: Map<String, Price> = emptyMap(),
     /** Pictures found for games in your imported history, by history key. */
     val histCovers: Map<String, String> = emptyMap(),
+    /** HowLongToBeat main-story hours found for wishlist games that came without one, by wishlist id. */
+    val wishHours: Map<String, Double> = emptyMap(),
     /**
      * Things bulk fetching looked for and couldn't find ("pic:g:<id>", "ach:<id>",
      * "price:<title>"), so the next press moves on to other games.

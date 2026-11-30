@@ -26,6 +26,17 @@ object BulkFetch {
         class Wish(val id: String, title: String, val url: String) : Pic("pic:w:$id", title)
     }
 
+    /** A game to find a HowLongToBeat time for. */
+    sealed class Time(val key: String, val title: String) {
+        /** One of your wishlist games: the time becomes its estimate. */
+        class Own(val id: String, title: String) : Time("hltb:g:$id", title)
+        /** A wishlist game from your lists or data file: kept in [AppState.wishHours]. */
+        class Wish(val id: String, title: String) : Time("hltb:w:$id", title)
+    }
+
+    /** HLTB's main-story time, else main + extras, else completionist; 0 when it has none. */
+    fun hltbHours(r: Hltb.Result): Double = listOf(r.main, r.extras, r.completionist).firstOrNull { it > 0 } ?: 0.0
+
     fun achKey(gameId: String) = "ach:$gameId"
     fun priceKey(title: String) = "price:" + normTitle(title)
 

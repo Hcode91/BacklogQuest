@@ -228,7 +228,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         val file = fileRef
         refJob?.cancel()
         refJob = viewModelScope.launch {
-            val items = withContext(Dispatchers.Default) { WishImport.wishItems(lists) + file.wishlist }
+            val hours = state.wishHours
+            val items = withContext(Dispatchers.Default) { withWishHours(WishImport.wishItems(lists) + file.wishlist, hours) }
             ref = RefData(file.history, items, file.exportedAt)
         }
     }
@@ -430,6 +431,92 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return if (unreachable) null else ""
+    }
+
+    /** Wishlist games without a time get the one HowLongToBeat gave, if it's been looked up. */
+    private fun withWishHours(items: List<WishItem>, hours: Map<String, Double>): List<WishItem> =
+        if (hours.isEmpty()) items else items.map { w -> if (w.hours > 0) w else hours[w.id]?.let { w.copy(hours = it) } ?: w }
+
+    private class Looked(val result: Hltb.Result?)
+
+    /**
+     * Looks up the HowLongToBeat time for each of [targets], one at a time with a short pause
+     * between, and fills it in: wishlist games of yours get it as their estimate, and games from
+     * your lists keep it in [AppState.wishHours]. Games HLTB doesn't know are skipped next time.
+     */
+    fun bulkTimes(targets: List<BulkFetch.Time>) {
+        if (bulkBusy || imageBusy || targets.isEmpty()) return
+        bulkBusy = true
+        bulkMessage = "Looking up times on HowLongToBeat…"
+        bulkJob = viewModelScope.launch {
+            var found = 0
+            var failedInARow = 0
+            var stoppedEarly = false
+            val own = HashMap<String, Double>()
+            val wish = HashMap<String, Double>()
+            val none = HashSet<String>()
+            fun flush() {
+                if (own.isEmpty() && wish.isEmpty() && none.isEmpty()) return
+                val o = HashMap(own)
+                val w = HashMap(wish)
+                val n = HashSet(none)
+                own.clear()
+                wish.clear()
+                none.clear()
+                update { st ->
+                    st.copy(
+                        games = if (o.isEmpty()) st.games else st.games.map { g ->
+                            o[g.id]?.takeIf { g.est <= 0 }?.let { g.copy(est = it, estSource = "hltb") } ?: g
+                        },
+                        wishHours = st.wishHours + w,
+                        notFound = st.notFound + n,
+                    )
+                }
+                if (w.isNotEmpty()) rebuildRef()
+            }
+            try {
+                for ((i, t) in targets.withIndex()) {
+                    bulkMessage = "Looking up times… ${i + 1} of ${targets.size}"
+                    val looked = withinLimit(30_000) {
+                        try {
+                            Looked(Hltb.lookup(t.title))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                    val hours = looked?.result?.let { BulkFetch.hltbHours(it) }
+                    when {
+                        looked == null -> failedInARow++
+                        hours == null || hours <= 0 -> {
+                            failedInARow = 0
+                            none += t.key
+                        }
+                        else -> {
+                            failedInARow = 0
+                            found++
+                            val h = Math.round(hours * 10) / 10.0
+                            when (t) {
+                                is BulkFetch.Time.Own -> own[t.id] = h
+                                is BulkFetch.Time.Wish -> wish[t.id] = h
+                            }
+                        }
+                    }
+                    if (failedInARow >= 3) {
+                        stoppedEarly = true
+                        break
+                    }
+                    if ((i + 1) % 10 == 0) flush()
+                    delay(700)
+                }
+                bulkMessage = "Found $found time${if (found == 1) "" else "s"} for ${targets.size} game${if (targets.size == 1) "" else "s"}." +
+                    if (stoppedEarly) " HowLongToBeat stopped answering, so try again later for the rest." else ""
+            } finally {
+                flush()
+                bulkBusy = false
+            }
+        }
     }
 
     /** Finds a picture for each of [targets], one at a time with a short pause between. */
@@ -869,7 +956,10 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             // Pictures used to be saved inside the lists file; give them their own.
             if (images.isNotEmpty() && !WishImport.hasImagesFile(dir)) saveImages()
             val file0 = fileRef
-            ref = withContext(Dispatchers.Default) { RefData(file0.history, WishImport.wishItems(lists) + file0.wishlist, file0.exportedAt) }
+            val hours0 = state.wishHours
+            ref = withContext(Dispatchers.Default) {
+                RefData(file0.history, withWishHours(WishImport.wishItems(lists) + file0.wishlist, hours0), file0.exportedAt)
+            }
             lastCrash = withContext(Dispatchers.IO) { CrashLog.read(dir) }
             loaded = true
             pendingPlay?.let { pendingPlay = null; play(it) }
