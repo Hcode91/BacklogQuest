@@ -82,6 +82,66 @@ object Hltb {
         )
     }
 
+    /** One game from browsing a platform. */
+    data class Listed(val id: Long, val title: String, val hours: Double, val cover: String)
+
+    /** One page of a platform's games, most popular first. */
+    class Page(val games: List<Listed>, val pageTotal: Int)
+
+    /**
+     * HLTB's platform names, as in the platform filter on its site. Your platforms are matched
+     * to these by name and alias; one of yours can cover several (Mega Drive and Genesis, say).
+     */
+    val PLATFORMS = listOf(
+        "3DO", "Acorn Archimedes", "Amiga", "Amiga CD32", "Amstrad CPC", "Android", "Apple II", "Arcade",
+        "Atari 2600", "Atari 5200", "Atari 7800", "Atari 8-bit Family", "Atari Jaguar", "Atari Jaguar CD",
+        "Atari Lynx", "Atari ST", "BBC Micro", "Browser", "ColecoVision", "Commodore 64", "Commodore PET",
+        "Commodore VIC-20", "Dreamcast", "Evercade", "FM Towns", "Game & Watch", "Game Boy", "Game Boy Advance",
+        "Game Boy Color", "Gizmondo", "Intellivision", "iOS", "Linux", "Mac", "Meta Quest", "Mobile", "MSX",
+        "N-Gage", "NEC PC-8801", "NEC PC-9801", "Neo Geo", "Neo Geo CD", "Neo Geo Pocket", "Nintendo 3DS",
+        "Nintendo 64", "Nintendo 64DD", "Nintendo DS", "Nintendo Entertainment System", "Nintendo GameCube",
+        "Nintendo Switch", "Nintendo Switch 2", "Odyssey", "Odyssey 2", "Ouya", "PC", "PC-FX", "Philips CD-i",
+        "Playdate", "PlayStation", "PlayStation 2", "PlayStation 3", "PlayStation 4", "PlayStation 5",
+        "PlayStation Portable", "PlayStation Vita", "PlayStation VR", "PlayStation VR2", "Plug & Play",
+        "Sega 32X", "Sega CD", "Sega Game Gear", "Sega Master System", "Sega Mega Drive/Genesis", "Sega Pico",
+        "Sega Saturn", "SG-1000", "Sharp X1", "Sharp X68000", "Super Nintendo", "Tiger Handheld",
+        "TurboGrafx-16", "TurboGrafx-CD", "Vectrex", "Virtual Boy", "Wii", "Wii U", "Windows Phone",
+        "WonderSwan", "Xbox", "Xbox 360", "Xbox One", "Xbox Series X/S", "Zeebo", "ZX Spectrum", "ZX81",
+    )
+
+    /**
+     * Page [page] (from 1) of [platform]'s games on HLTB, most popular first, 20 at a time.
+     * Throws [LookupError] when HLTB doesn't answer.
+     */
+    suspend fun browse(platform: String, page: Int): Page = withContext(Dispatchers.IO) {
+        var s = lock.withLock { currentSession(forceNew = false) }
+        var response = search(s, "", platform, page)
+        if (response == null) {
+            s = lock.withLock { currentSession(forceNew = true) }
+            response = search(s, "", platform, page)
+        }
+        if (response == null) throw LookupError("HowLongToBeat didn't answer. It may have changed its site.")
+        parsePage(response)
+    }
+
+    fun parsePage(response: String): Page {
+        val o = JSONObject(response)
+        val data = o.optJSONArray("data") ?: JSONArray()
+        val games = (0 until data.length()).mapNotNull { i ->
+            val g = data.optJSONObject(i) ?: return@mapNotNull null
+            fun hours(key: String) = if (g.isNull(key)) 0.0 else g.optDouble(key, 0.0).let { if (it > 0) it / 3600.0 else 0.0 }
+            val image = if (g.isNull("game_image")) "" else g.optString("game_image", "")
+            val title = g.optString("game_name").trim()
+            if (title.isEmpty()) null
+            else Listed(
+                g.optLong("game_id"), title,
+                listOf(hours("comp_main"), hours("comp_plus"), hours("comp_100")).firstOrNull { it > 0 } ?: 0.0,
+                if (image.isNotBlank()) "${BASE}games/$image" else "",
+            )
+        }
+        return Page(games, o.optInt("pageTotal", if (games.isEmpty()) 0 else 1))
+    }
+
     // ---------- session: search address + token ----------
 
     private fun currentSession(forceNew: Boolean): Session {
@@ -146,17 +206,19 @@ object Hltb {
     // ---------- search ----------
 
     /** Returns the response text, or null if HLTB refused the search. */
-    private fun search(s: Session, query: String): String? {
+    private fun search(s: Session, query: String, platform: String = "", page: Int = 1): String? {
         val terms = JSONArray().apply { query.split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { put(it) } }
+        // Browsing a platform: no words, as when the site's search box is left empty.
+        if (terms.length() == 0) terms.put("")
         val payload = JSONObject().apply {
             put("searchType", "games")
             put("searchTerms", terms)
-            put("searchPage", 1)
+            put("searchPage", page)
             put("size", 20)
             put("searchOptions", JSONObject().apply {
                 put("games", JSONObject().apply {
                     put("userId", 0)
-                    put("platform", "")
+                    put("platform", platform)
                     put("sortCategory", "popular")
                     put("rangeCategory", "main")
                     put("rangeTime", JSONObject().put("min", 0).put("max", 0))

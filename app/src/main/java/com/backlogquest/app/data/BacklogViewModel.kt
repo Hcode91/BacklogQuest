@@ -177,6 +177,9 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
     /** True while the Duplicates sheet is open. */
     var duplicatesOpen by mutableStateOf(false)
 
+    /** The Fill from HLTB sheet. */
+    var hltbFillOpen by mutableStateOf(false)
+
     /** For checking games about to be imported against your wishlist and games. */
     fun duplicateIndex(): Duplicates.Index =
         Duplicates.Index(ref.wishlist, state.hiddenWish, Duplicates.libraryTitles(state, ref))
@@ -514,6 +517,104 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                     if (stoppedEarly) " HowLongToBeat stopped answering, so try again later for the rest." else ""
             } finally {
                 flush()
+                bulkBusy = false
+            }
+        }
+    }
+
+    /** The source the games added by Fill from HLTB are listed under. */
+    val HLTB_SOURCE = "HLTB"
+
+    /** HLTB's platform names that are [platform], one of yours. */
+    fun hltbNames(platform: String): List<String> {
+        val m = Platforms.Matcher(state.platforms)
+        return Hltb.PLATFORMS.filter { it.equals(platform, ignoreCase = true) || m.of(it) == platform }
+    }
+
+    /**
+     * Fill from HLTB: for each of [platforms] (yours), goes through its games on HowLongToBeat,
+     * most popular first, and adds up to [perPlatform] (0 = all) that aren't already in your games
+     * or wishlist to a list called HLTB, with their times and pictures. [maxHours] > 0 keeps only
+     * games HLTB times at under that many hours. Gentle pace; STOP stops it; running it again
+     * carries on, since games already added are skipped.
+     */
+    fun fillFromHltb(platforms: List<String>, perPlatform: Int, maxHours: Int) {
+        if (bulkBusy || imageBusy || platforms.isEmpty()) return
+        bulkBusy = true
+        bulkMessage = "Asking HowLongToBeat…"
+        bulkJob = viewModelScope.launch {
+            val have = HashSet<String>()
+            state.games.forEach { have += normTitle(it.title) }
+            ref.wishlist.forEach { have += normTitle(it.title) }
+            var added = 0
+            var stopped = ""
+            val noMatch = ArrayList<String>()
+            try {
+                platforms@ for (p in platforms) {
+                    val names = hltbNames(p)
+                    if (names.isEmpty()) {
+                        noMatch += p
+                        continue
+                    }
+                    val list = ArrayList<CsvGame>()
+                    val hours = HashMap<String, Double>()
+                    fun save() {
+                        if (list.isEmpty()) return
+                        val old = csvLists.firstOrNull { WishImport.sourceOf(it) == HLTB_SOURCE && it.platform.equals(p, ignoreCase = true) }
+                        val games = old?.games.orEmpty() + list
+                        csvLists = WishImport.merge(csvLists, listOf(CsvList(old?.platform ?: p, old?.file ?: "hltb", games, source = HLTB_SOURCE)))
+                        update { st -> st.copy(wishHours = st.wishHours + hours) }
+                        list.clear()
+                        hours.clear()
+                        rebuildRef()
+                        saveImports()
+                    }
+                    var addedHere = 0
+                    try {
+                        for (name in names) {
+                            var page = 1
+                            var failed = 0
+                            while (true) {
+                                if (perPlatform > 0 && addedHere >= perPlatform) break
+                                bulkMessage = "$p: HLTB page $page (${"%,d".format(added)} added so far)…"
+                                val result = withinLimit(40_000) {
+                                    try { Hltb.browse(name, page) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                                }
+                                if (result == null) {
+                                    if (++failed >= 3) {
+                                        stopped = "HowLongToBeat stopped answering, so run it again later to carry on."
+                                        break@platforms
+                                    }
+                                    delay(5_000)
+                                    continue
+                                }
+                                failed = 0
+                                for (g in result.games) {
+                                    if (perPlatform > 0 && addedHere >= perPlatform) break
+                                    if (maxHours > 0 && !(g.hours > 0 && g.hours < maxHours)) continue
+                                    val key = normTitle(g.title)
+                                    if (!have.add(key)) continue
+                                    val id = "hltb:${g.id}"
+                                    list += CsvGame(id, g.title, "https://howlongtobeat.com/game/${g.id}", emptyList())
+                                    if (g.hours > 0) hours[id] = Math.round(g.hours * 10) / 10.0
+                                    if (g.cover.isNotBlank() && wishImages[id] == null) wishImages[id] = g.cover
+                                    addedHere++
+                                    added++
+                                }
+                                if (list.size >= 50) save()
+                                if (result.games.isEmpty() || page >= result.pageTotal) break
+                                page++
+                                delay(1_500)
+                            }
+                        }
+                    } finally {
+                        save()
+                    }
+                }
+                bulkMessage = "Added ${"%,d".format(added)} game${if (added == 1) "" else "s"} from HowLongToBeat to your wishlist (list: HLTB)." +
+                    (if (noMatch.isNotEmpty()) " No HLTB platform for: ${noMatch.joinToString(", ")}." else "") +
+                    (if (stopped.isNotEmpty()) " $stopped" else "")
+            } finally {
                 bulkBusy = false
             }
         }
