@@ -41,8 +41,8 @@ fun ScrollReadDialog(address: String, onRead: (html: String, url: String) -> Uni
     val ticker = remember { Handler(Looper.getMainLooper()) }
 
     // Auto-scroll: to the bottom every 1.5 s; stops once the page hasn't grown for 5 goes.
-    var lastHeight = -1
-    var still = 0
+    // [last page height, goes without growth], kept across recompositions.
+    val count = remember { IntArray(2) }
     fun stop(message: String) {
         scrolling = false
         ticker.removeCallbacksAndMessages(null)
@@ -58,9 +58,9 @@ fun ScrollReadDialog(address: String, onRead: (html: String, url: String) -> Uni
             val a = runCatching { JSONArray(r) }.getOrNull()
             val height = a?.optInt(0) ?: 0
             val links = a?.optInt(1) ?: 0
-            if (height == lastHeight) still++ else still = 0
-            lastHeight = height
-            if (still >= 5) {
+            if (height == count[0]) count[1]++ else count[1] = 0
+            count[0] = height
+            if (count[1] >= 5) {
                 stop("Nothing more is loading: $links links on the page. Press READ GAMES.")
             } else {
                 note = "Scrolling… $links links so far."
@@ -83,8 +83,8 @@ fun ScrollReadDialog(address: String, onRead: (html: String, url: String) -> Uni
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (scrolling) PixelButton("STOP SCROLLING") { stop("Stopped. Scroll more or press READ GAMES.") }
                     else PixelButton("AUTO-SCROLL") {
-                        lastHeight = -1
-                        still = 0
+                        count[0] = -1
+                        count[1] = 0
                         scrolling = true
                         tick()
                     }
