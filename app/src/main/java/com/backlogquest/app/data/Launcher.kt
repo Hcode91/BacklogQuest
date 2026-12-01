@@ -206,8 +206,10 @@ object Emulators {
             EmuInput.ID, listOf("zeebo"), idHint = "The game's title in PocketCarioca's library",
         ) { i, l, _ -> pocket(i, null, l.gameId) },
         Emulator(
-            "pocketouya", "PocketMicro", listOf("com.hcode91.pocketmicro/*"), EmuInput.ID, listOf("ouya", "windows phone"),
-            idHint = "The game's name or package in PocketMicro's library",
+            // Internal id kept from the PocketOuya days, so existing tiles keep working; the
+            // PocketMicro package is still tried for anyone who hasn't moved to PocketRelic yet.
+            "pocketouya", "PocketRelic", listOf("com.hcode91.pocketrelic/*", "com.hcode91.pocketmicro/*"), EmuInput.ID, listOf("ouya", "windows phone"),
+            idHint = "The game's name or package in PocketRelic's library",
         ) { i, l, _ -> pocket(i, null, l.gameId) },
         Emulator(
             "pocketpear", "PocketPear", listOf("com.hcode91.pocketpear/*"), EmuInput.ID, listOf("ios", "iphone", "ipod"),
