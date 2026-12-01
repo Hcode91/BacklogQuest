@@ -44,6 +44,11 @@ data class Paging(
     val last: Int,
     /** Page 1's own address, when it differs from the pattern (often the list's plain address). */
     val pageOne: String = "",
+    /**
+     * The page links weren't on the page (sites that scroll forever, like itch.io): the
+     * pattern was worked out from the address, and how many pages there are isn't known.
+     */
+    val open: Boolean = false,
 ) {
     fun url(page: Int): String =
         if (page <= 1 && pageOne.isNotBlank()) pageOne else template.replace("{n}", (first + (page - 1) * step).toString())
@@ -373,6 +378,68 @@ object WebImport {
         return Paging(best.template, best.first, best.step, current, last, pageOne)
     }
 
+    /** itch.io's browse pages: games, tools, assets and the rest, which scroll forever. */
+    private val ITCH_LISTS = setOf(
+        "games", "tools", "game-assets", "comics", "books", "physical-games", "soundtracks", "game-mods", "misc",
+    )
+
+    /** [url] with its query parameter [name] set to [value] (added when missing). */
+    fun withParam(url: String, name: String, value: String): String {
+        val hash = url.substringAfter('#', "")
+        val base = url.substringBefore('#')
+        val path = base.substringBefore('?')
+        val query = base.substringAfter('?', "")
+        val parts = query.split('&').filter { it.isNotBlank() && it.substringBefore('=') != name } + "$name=$value"
+        return path + "?" + parts.joinToString("&") + if (hash.isNotEmpty()) "#$hash" else ""
+    }
+
+    /**
+     * Page numbering worked out from the address alone, for lists with no page links: itch.io's
+     * browse pages (which answer ?page=2, 3…), and any address that already holds a page number
+     * (?page=3, ?p=3, /page/3). Null when there's nothing to go on.
+     */
+    fun guessPaging(url: String): Paging? {
+        val here = url.substringBefore('#')
+        val host = here.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
+        val path = here.substringAfter("://").let { r -> r.indexOf('/').let { if (it < 0) "" else r.substring(it) } }.substringBefore('?')
+        Regex("([?&])(page|p)=(\\d{1,5})(?=&|$)").find(here)?.let { m ->
+            val n = m.groupValues[3].toInt()
+            val template = here.replaceRange(m.range, "${m.groupValues[1]}${m.groupValues[2]}={n}")
+            return Paging(template, 1, 1, maxOf(1, n), maxOf(1, n), pageOne = if (n <= 1) here else "", open = true)
+        }
+        Regex("/page/(\\d{1,5})(?=/|$|\\?)").find(here)?.let { m ->
+            val n = m.groupValues[1].toInt()
+            return Paging(here.replaceRange(m.range, "/page/{n}"), 1, 1, maxOf(1, n), maxOf(1, n), open = true)
+        }
+        if (host == "itch.io" && path.trim('/').substringBefore('/') in ITCH_LISTS) {
+            return Paging(withParam(here, "page", "{n}"), 1, 1, 1, 1, pageOne = here, open = true)
+        }
+        return null
+    }
+
+    // ---------- sites read through the app's own browser ----------
+
+    private const val PREFS = "web_import"
+    private const val BROWSER_SITES = "browser_sites"
+
+    /** Sites you've opened in the app's browser (Open in browser): read through it from then on, signed in as you. */
+    fun browserSites(ctx: Context): Set<String> =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(BROWSER_SITES, emptySet()).orEmpty()
+
+    fun rememberBrowserSite(ctx: Context, url: String) {
+        val site = siteOf(url).ifBlank { return }
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        p.edit().putStringSet(BROWSER_SITES, browserSites(ctx) + site).apply()
+    }
+
+    /** The games in a page you scrolled through in the app's browser. */
+    fun fromBrowser(html: String, url: String): WebFound {
+        val games = listGames(html, url)
+        val page = pageGame(html, url)
+        if (page == null && games.isEmpty()) throw WebError("No games could be found on that page.")
+        return WebFound(page?.title.orEmpty(), page, games, paging = (paging(html, url) ?: guessPaging(url))?.takeIf { games.isNotEmpty() })
+    }
+
     /** The games on one page, looking again with the hidden browser if the page fills its list in with scripts. */
     private suspend fun gamesOn(ctx: Context, url: String): Triple<List<WebGame>, Paging?, String> {
         val body = html(ctx, url)
@@ -406,7 +473,7 @@ object WebImport {
         var last = paging.last
         var page = maxOf(1, from)
         val end = to ?: MAX_PAGES
-        while (page <= minOf(end, MAX_PAGES) && (to != null || page <= last)) {
+        while (page <= minOf(end, MAX_PAGES) && (to != null || paging.open || page <= last)) {
             val url = paging.url(page)
             val (games, found, _) = try {
                 gamesOn(ctx, url)
@@ -447,6 +514,10 @@ object WebImport {
     """.trimIndent()
 
     private suspend fun html(ctx: Context, url: String): String {
+        // Sites you've used the app's browser on are read through it, with your sign-in.
+        if (siteOf(url) in browserSites(ctx)) {
+            PageReader.read(ctx, url, BUILT_SCRIPT, timeoutMs = 30_000)?.let { return it }
+        }
         val plain = try {
             withContext(Dispatchers.IO) { Http.call(url) }
         } catch (e: Exception) {
@@ -479,6 +550,6 @@ object WebImport {
         val (games, paging, body) = gamesOn(ctx, url)
         val page = withContext(Dispatchers.Default) { pageGame(body, url) }
         if (page == null && games.isEmpty()) throw WebError("No game or list could be found on that page.")
-        return WebFound(page?.title.orEmpty(), page, games, paging = paging?.takeIf { games.isNotEmpty() })
+        return WebFound(page?.title.orEmpty(), page, games, paging = (paging ?: guessPaging(url))?.takeIf { games.isNotEmpty() })
     }
 }

@@ -136,7 +136,7 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                 val result = WebImport.read(context, address) { message -> scope.launch { progress = message } }
                 found = result
                 pageFrom = "1"
-                pageTo = result.paging?.last?.toString().orEmpty()
+                pageTo = result.paging?.takeIf { !it.open }?.last?.toString().orEmpty()
                 pagesNote = ""
                 mode = if (result.games.isNotEmpty()) "list" else "page"
                 name = if (result.games.isNotEmpty()) result.name else ""
@@ -153,6 +153,43 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
             }
         }
     }
+    // Open in browser: scroll the page in the app's own browser (signed in, if you like), then read it.
+    var browsing by remember { mutableStateOf(false) }
+    fun fromBrowser(html: String, url: String) {
+        browsing = false
+        problem = ""
+        busy = true
+        progress = "Reading the games on screen…"
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) { WebImport.fromBrowser(html, url) }
+                WebImport.rememberBrowserSite(context, url)
+                address = url
+                found = result
+                pageFrom = "1"
+                pageTo = ""
+                pagesNote = ""
+                mode = if (result.games.isNotEmpty()) "list" else "page"
+                name = if (result.games.isNotEmpty()) result.name else ""
+                source = WishImport.suggestSource(result.games.firstOrNull()?.url ?: result.page?.url.orEmpty())
+                skipped = emptySet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: WebImport.WebError) {
+                problem = e.message.orEmpty()
+            } catch (e: Exception) {
+                problem = "The page couldn't be read."
+            } finally {
+                busy = false
+            }
+        }
+    }
+    if (browsing) ScrollReadDialog(
+        address.trim().let { if (it.startsWith("http")) it else "https://$it" },
+        onRead = ::fromBrowser,
+        onDismiss = { browsing = false },
+    )
+
     // A page shared from the browser is read straight away.
     LaunchedEffect(Unit) { if (startAddress.isNotBlank()) read() }
 
@@ -181,8 +218,14 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton(if (busy) "READING…" else "READ PAGE", kind = BtnKind.B, enabled = !busy && address.isNotBlank()) { read() }
-                if (busy) Hint(progress, Modifier.weight(1f))
+                PixelButton("OPEN IN BROWSER", enabled = !busy && address.isNotBlank()) { browsing = true }
             }
+            if (busy) Hint(progress)
+            Hint(
+                "For sites that keep loading more as you scroll, or that need you signed in: Open in browser, " +
+                    "sign in if needed, let it scroll to the end, then Read games. Sites you open this way are " +
+                    "read through the app's browser from then on, signed in as you.",
+            )
             if (problem.isNotBlank()) Text(problem, color = BQ.CoolFg, fontSize = 13.sp)
 
             found?.let { result ->
@@ -306,7 +349,9 @@ private fun PagesPanel(
     Panel {
         Text("This list has more pages", color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Hint(
-            "This is page ${paging.current}; pages up to ${paging.last} are linked, and there may be more. " +
+            if (paging.open) "The page has no page links (it loads more as you scroll), so the app asks for page 2, 3… " +
+                "by number in the address. Reading stops when a page has no new games."
+            else "This is page ${paging.current}; pages up to ${paging.last} are linked, and there may be more. " +
                 "Pages are read one after another with a short pause, and reading stops when a page has no new games.",
         )
         Hint("Address pattern: " + paging.template.replace("{n}", if (paging.step == 1) "(page)" else "(item ${paging.step}×page)"))
