@@ -144,7 +144,9 @@ fun allDone(s: AppState, ref: RefData): List<Completion> =
 
 fun totals(s: AppState, ref: RefData): Totals {
     val b = beaten(s)
-    val xp = (s.baseline + ref.history.size) * 100 + b.sumOf { gameXp(it) }
+    val xp = (s.baseline + ref.history.size) * 100 + b.sumOf { gameXp(it) } +
+        // PocketPlug's achievements carry their own XP
+        s.games.filter { it.achSource == Achievements.POCKETPLUG }.sumOf { g -> g.achievements.filter { it.earned }.sumOf { Achievements.ppXp(it) } }
     val level = floor(sqrt(xp / 150.0)).toInt() + 1
     val cur = 150 * (level - 1) * (level - 1)
     val next = 150 * level * level

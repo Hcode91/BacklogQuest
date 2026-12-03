@@ -20,7 +20,32 @@ object Achievements {
     const val RA = "RetroAchievements"
     const val PSN = "PSNProfiles"
     const val XBOX = "TrueAchievements"
-    val SOURCES = listOf(STEAM, RA, PSN, XBOX)
+    /** PocketPlug's own achievements, read from the PocketPlug app on this phone. */
+    const val POCKETPLUG = "PocketPlug"
+    val SOURCES = listOf(STEAM, RA, PSN, XBOX, POCKETPLUG)
+    private val PP_URI = android.net.Uri.parse("content://com.hcode91.pocketplug.achievements/achievements")
+
+    /** The PocketPlug machine a game is on (from its platform or device), or null. */
+    fun pocketPlugSet(g: Game, deviceName: String): String? =
+        Platforms.pocketPlugSets[g.platform] ?: Platforms.pocketPlugSets[deviceName]
+
+    /** XP of a PocketPlug achievement (kept in the trophy's kind as "25 XP"). */
+    fun ppXp(t: Trophy): Int = t.kind.removeSuffix(" XP").toIntOrNull() ?: 0
+
+    /** The machine's achievements and what you've unlocked, straight from PocketPlug. */
+    fun pocketPlug(ctx: Context, set: String): List<Trophy> {
+        val out = ArrayList<Trophy>()
+        val uri = PP_URI.buildUpon().appendQueryParameter("machine", set).build()
+        val cur = runCatching { ctx.contentResolver.query(uri, null, null, null, null) }.getOrNull()
+            ?: throw AchError("PocketPlug isn't installed, or is too old to have achievements.")
+        cur.use { c ->
+            val ti = c.getColumnIndex("title"); val di = c.getColumnIndex("description")
+            val xi = c.getColumnIndex("xp"); val ui = c.getColumnIndex("unlocked")
+            while (c.moveToNext()) out += Trophy(c.getString(ti), c.getString(di), "${c.getInt(xi)} XP", c.getInt(ui) == 1)
+        }
+        if (out.isEmpty()) throw AchError("PocketPlug has no achievements for this machine yet.")
+        return out
+    }
 
     class Found(val title: String, val list: List<Trophy>)
     class AchError(message: String) : Exception(message)
@@ -28,6 +53,7 @@ object Achievements {
     /** Picks where to look, from the game's platform (or device) and store. */
     fun pickSource(g: Game, deviceName: String): String? {
         val p = g.platform.ifBlank { deviceName }.lowercase()
+        if (pocketPlugSet(g, deviceName) != null) return POCKETPLUG
         return when {
             g.source.equals("Steam", true) || p.contains("steam") -> STEAM
             Regex("ps3|ps4|ps5|vita|playstation ?[345]").containsMatchIn(p) -> PSN
@@ -44,6 +70,8 @@ object Achievements {
             RA -> retro(title, platform, s)
             PSN -> psnProfiles(ctx, title, platform)
             XBOX -> trueAchievements(ctx, title, TA_SITE)
+            POCKETPLUG -> Found(title, Platforms.pocketPlugSets[platform]?.let { pocketPlug(ctx, it) }
+                ?: throw AchError("Not a PocketPlug machine."))
             else -> throw AchError("Unknown source.")
         }
 

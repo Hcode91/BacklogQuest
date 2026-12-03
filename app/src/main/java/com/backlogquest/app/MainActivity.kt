@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Back from a game started here: work out how long you played.
         vm.checkSession()
+        vm.syncPocketPlug()
     }
 
     /** A home-screen game icon was tapped: start that game straight away. */

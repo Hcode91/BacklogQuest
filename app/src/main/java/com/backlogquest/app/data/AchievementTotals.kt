@@ -39,6 +39,7 @@ object AchievementTotals {
             AchPart("RetroAchievements", "RA", s.achTotals[Achievements.RA] ?: ticked(Achievements.RA), Achievements.RA in s.achTotals),
             AchPart("PlayStation", "PSN", s.achTotals[Achievements.PSN] ?: ticked(Achievements.PSN), Achievements.PSN in s.achTotals),
             AchPart("Xbox", "Xbox", ticked(Achievements.XBOX), false),
+            AchPart("PocketPlug", "PP", ticked(Achievements.POCKETPLUG), false),
         )
         return AchSummary(parts.filter { it.count > 0 || it.wholeAccount })
     }

@@ -875,8 +875,33 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             pendingPlay?.let { pendingPlay = null; play(it) }
             // Once a day, quietly bring the account-wide achievement count up to date.
             if (state.achTotalsAt != today()) refreshAchievementTotals(quiet = true)
+            syncPocketPlug()
             // First time on this phone: fetch your data straight away.
             if (file == null) sync()
+        }
+    }
+
+    /** Brings PocketPlug games' achievements up to date (back from playing, or on start). Quiet: it's all on the phone. */
+    fun syncPocketPlug() {
+        if (!loaded) return
+        viewModelScope.launch {
+            val ctx = getApplication<android.app.Application>()
+            val fresh = withContext(Dispatchers.IO) {
+                state.games.mapNotNull { g ->
+                    val set = Achievements.pocketPlugSet(g, deviceName(state, g.device)) ?: return@mapNotNull null
+                    if (g.achSource != Achievements.POCKETPLUG && g.achievements.isNotEmpty()) return@mapNotNull null
+                    runCatching { g.id to Achievements.pocketPlug(ctx, set) }.getOrNull()
+                }.toMap()
+            }
+            val newly = fresh.entries.sumOf { (id, list) ->
+                val had = state.games.firstOrNull { it.id == id }?.achievements.orEmpty().filter { it.earned }.map { it.name }.toSet()
+                list.count { it.earned && it.name !in had }
+            }
+            if (fresh.isEmpty()) return@launch
+            val changed = fresh.any { (id, list) -> state.games.firstOrNull { it.id == id }?.achievements != list }
+            if (!changed) return@launch
+            update { st -> st.copy(games = st.games.map { g -> fresh[g.id]?.let { g.copy(achievements = it, achSource = Achievements.POCKETPLUG) } ?: g }) }
+            if (newly > 0) showToast("🏆 $newly NEW POCKETPLUG ACHIEVEMENT" + (if (newly > 1) "S" else ""))
         }
     }
 
