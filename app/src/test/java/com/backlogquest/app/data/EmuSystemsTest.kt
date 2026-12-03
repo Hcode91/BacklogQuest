@@ -21,6 +21,7 @@ class EmuSystemsTest {
         assertEquals("bachatas4", EmuSystems.find("Bachata S4+")?.key)
         assertEquals("bachatas4", EmuSystems.find("BachataS4")?.key)
         assertEquals("86box", EmuSystems.find("86BoxDroid")?.key)
+        assertEquals("86box", EmuSystems.find("PocketFloppy")?.key)
         assertEquals("m64", EmuSystems.find("M64Plus FZ Pro")?.key)
         assertEquals("dolphin", EmuSystems.find("Dolphin Emulator")?.key)
         assertEquals("rpcsx", EmuSystems.find("RPCSX")?.key)

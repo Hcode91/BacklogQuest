@@ -499,8 +499,8 @@ object Platforms {
         group(
             "Computers",
             "Windows PC" to listOf("Your PC", "GameHub", "GameNative", "PocketRig", "DroidDeck"),
-            "Windows 9x PC" to listOf("86BoxDroid"),
-            "DOS PC" to listOf("86BoxDroid", RA),
+            "Windows 9x PC" to listOf("PocketFloppy"),
+            "DOS PC" to listOf("PocketFloppy", RA),
             "Commodore Amiga" to listOf("WinUAE", RA),
             "Amiga CD32" to listOf("WinUAE"),
             "Commodore CDTV" to listOf("WinUAE"),

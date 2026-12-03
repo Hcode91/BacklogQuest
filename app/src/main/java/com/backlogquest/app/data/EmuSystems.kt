@@ -52,7 +52,7 @@ object EmuSystems {
             ),
         ),
         Info(
-            "86box", listOf("86BoxDroid", "86Box"), emptyList(),
+            "86box", listOf("PocketFloppy", "86BoxDroid", "86Box"), listOf("com.hcode91.pocketfloppy", "com.hcode91.boxdroid"),
             "Old IBM-compatible PCs, 8088 to Pentium II (DOS, Windows 3.x, 95, 98)",
             listOf(
                 "8088: IBM PC (1981, 1982), IBM PCjr, IBM XT (early DOS games)",
