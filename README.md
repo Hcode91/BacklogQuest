@@ -57,6 +57,8 @@ Emulators that are given the game, so the tile goes straight into it: RetroArch,
 
 Your Pocket emulators are sent a `com.hcode91.pocket.LAUNCH_GAME` request (their `feature/launch-from-other-apps` builds answer it): PocketChroma and PocketSprout get the game file as its data; PocketPlug (set name, or `set/cart title`), PocketPenguin (library name), PocketReel (disc title), PocketCarioca (library title) and PocketOuya (name or package, Ouya or Windows Phone games) get the `game_id` extra; PocketCentury just boots. SWF Pocket (`feature/launch-and-fixes`) gets the `.swf` file as its data, and RPG Pocket gets the game's library title as `game_id`. An older build opens on its own game list. PocketR5900 opens on its own screen.
 
+**GeForce NOW** (cloud games): pick GeForce NOW in How to start it and the game's GeForce NOW ID is filled in from its title, using NVIDIA's public list of supported games (read once a day) plus a few games that list leaves out, such as Genshin Impact. ▶ Play and the home icon then open the GeForce NOW app and start the stream straight away, as if you'd pressed Play. If a game isn't found, **Open GeForce NOW site**, open the game there and paste its address (or the `game-id` in it) into the box.
+
 Emulators that can't be told which game to start (RPCSX, and any other emulator the app recognises on your phone, such as 86BoxDroid, WinUAE, AppleWinDroid, Delta Touch, DroidDeck or GameHub) are listed under **Other emulators on this phone**: their tile opens the emulator, you pick the game there, and play time is still tracked.
 
 ## Screenshots while you play

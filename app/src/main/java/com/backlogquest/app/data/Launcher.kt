@@ -187,6 +187,15 @@ object Emulators {
             i.putExtra("app_id", id)
             i.putExtra("game_source", source)
         },
+        Emulator(
+            "geforcenow", "GeForce NOW", listOf("${GeForceNow.PACKAGE}/${GeForceNow.ACTIVITY}"),
+            EmuInput.ID, listOf("geforce now", "gfn", "cloud"),
+            idHint = "Filled in for you, or paste the game-id from play.geforcenow.com",
+        ) { i, l, _ ->
+            // The app's play-game link: starts the stream as if you'd pressed Play.
+            i.action = Intent.ACTION_VIEW
+            i.data = Uri.parse(GeForceNow.playLink(l.gameId))
+        },
         // RPCSX only starts games from its own list, so this opens it.
         Emulator("rpcsx", "RPCSX", listOf("net.rpcsx/*"), EmuInput.NONE, listOf("ps3")) { _, _, _ -> },
         // Your own Pocket emulators. Each is asked to start the game with POCKET_LAUNCH; a version
@@ -337,10 +346,13 @@ object Launcher {
         val uri = l.uri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
         if (emu.input == EmuInput.FILE && uri == null) throw LaunchError("Pick the game file first.")
         if (emu.input == EmuInput.ID && l.gameId.isBlank()) throw LaunchError("Enter the game's title ID first.")
+        if (emu.key == "geforcenow" && !GeForceNow.isValidId(l.gameId)) throw LaunchError("That isn't a GeForce NOW game ID.")
 
         val intent = Intent().apply { component = cn }
         emu.build(intent, l, uri)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // GeForce NOW takes a new game while it's open, so it isn't restarted (that would end a stream).
+        if (emu.key == "geforcenow") intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        else intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (uri != null) {
             // Let the emulator read the file you picked through Backlog Quest.
             intent.clipData = ClipData.newRawUri("game", uri)

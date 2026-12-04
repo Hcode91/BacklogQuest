@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,8 @@ import com.backlogquest.app.data.Launch
 import com.backlogquest.app.data.Launcher
 import com.backlogquest.app.data.EmuSystems
 import com.backlogquest.app.data.fmtNum
+import com.backlogquest.app.data.GeForceNow
+import kotlinx.coroutines.launch
 
 /** Emulators that look games up by the name you type, kept as typed (title IDs are upper case). */
 private val NAMED_GAMES = setOf("pocketplug", "pocketpenguin", "pocketreel", "pocketcarioca", "pocketouya", "rpgpocket", "pocketpear")
@@ -61,6 +64,7 @@ fun launchSummary(ctx: android.content.Context, l: Launch): String = when (l.mod
     else -> {
         val emu = Emulators.byKey(l.emu)?.label ?: "Emulator"
         val what = when {
+            l.emu == "geforcenow" -> "" // the ID means nothing to read
             l.gameId.isNotBlank() -> l.gameId
             l.uri.isNotBlank() -> fileName(ctx, Uri.parse(l.uri))
             else -> ""
@@ -94,11 +98,37 @@ fun LaunchSetupDialog(
     var emu by remember { mutableStateOf(current?.emu?.takeIf { it.isNotBlank() } ?: suggested?.key ?: emulators.firstOrNull()?.key.orEmpty()) }
     var uri by remember { mutableStateOf(current?.uri.orEmpty()) }
     var gameId by remember { mutableStateOf(current?.gameId.orEmpty()) }
+    val scope = rememberCoroutineScope()
+    /** GeForce NOW: what the ID lookup found ("" while idle). */
+    var gfnNote by remember { mutableStateOf("") }
+    var gfnBusy by remember { mutableStateOf(false) }
+    fun findGfnId() {
+        if (gfnBusy) return
+        gfnBusy = true
+        gfnNote = "Looking up \"$title\" on GeForce NOW…"
+        scope.launch {
+            gfnNote = try {
+                val id = GeForceNow.lookup(ctx, title)
+                if (id != null) {
+                    gameId = id
+                    "Found it. Tap SAVE, then ▶ Play starts the stream."
+                } else {
+                    "\"$title\" isn't on NVIDIA's list of GeForce NOW games under that name. " +
+                        "Open it on the GeForce NOW site and paste its address (or the game-id in it) here."
+                }
+            } catch (e: Exception) {
+                "Couldn't reach NVIDIA's game list. Check your connection and try again."
+            }
+            gfnBusy = false
+        }
+    }
     // PocketPlug: fill in the machine's set name from the game's platform.
     LaunchedEffect(emu) {
         if (emu == "pocketplug" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPlugSets[platform].orEmpty()
         // PocketPear finds the game by name, so the tile's own title is the right start
         if (emu == "pocketpear" && gameId.isBlank()) gameId = title
+        // GeForce NOW: look the game's ID up by its title.
+        if (emu == "geforcenow" && gameId.isBlank() && title.isNotBlank()) findGfnId()
     }
     var core by remember { mutableStateOf(current?.core?.takeIf { it.isNotBlank() } ?: Emulators.coreFor(platform)) }
     var pkg by remember { mutableStateOf(if (current?.mode == "app") current?.pkg.orEmpty() else "") }
@@ -132,7 +162,7 @@ fun LaunchSetupDialog(
         "app" -> pkg.isNotBlank()
         else -> chosen != null && when (chosen.input) {
             EmuInput.FILE -> uri.isNotBlank()
-            EmuInput.ID -> gameId.isNotBlank()
+            EmuInput.ID -> if (chosen.key == "geforcenow") GeForceNow.isValidId(gameId) else gameId.isNotBlank()
             EmuInput.NONE -> true
         }
     }
@@ -207,13 +237,21 @@ fun LaunchSetupDialog(
                             OutlinedTextField(
                                 // PocketPlug's set names are lower case; title IDs are upper case.
                                 // Your Pocket emulators look games up by name, as typed; title IDs are upper case.
+                                // GeForce NOW IDs are lower case, and a pasted address is cut down to the ID.
                                 value = gameId,
-                                onValueChange = { gameId = if (chosen.key in NAMED_GAMES) it else it.trim().uppercase() },
+                                onValueChange = {
+                                    gameId = when (chosen.key) {
+                                        in NAMED_GAMES -> it
+                                        "geforcenow" -> GeForceNow.cleanId(it)
+                                        else -> it.trim().uppercase()
+                                    }
+                                },
                                 label = {
                                     Text(
                                         when (chosen.key) {
                                             "pocketplug" -> "Machine set"
                                             "gamenative" -> "Game ID"
+                                            "geforcenow" -> "GeForce NOW ID"
                                             "pocketreel" -> "Disc title"
                                             "pocketpenguin", "pocketcarioca", "pocketouya", "rpgpocket" -> "Game name"
                                             else -> "Title ID"
@@ -223,7 +261,31 @@ fun LaunchSetupDialog(
                                 placeholder = { Text(chosen.idHint) },
                                 singleLine = true, colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
                             )
-                            Hint("${chosen.label} starts games by their ID. The game must already be installed in ${chosen.label}.")
+                            if (chosen.key == "geforcenow") {
+                                if (gfnNote.isNotBlank()) Hint(gfnNote)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    PixelButton(if (gfnBusy) "LOOKING…" else "FIND ID", kind = BtnKind.B, enabled = !gfnBusy && title.isNotBlank()) {
+                                        gameId = ""
+                                        findGfnId()
+                                    }
+                                    PixelButton("OPEN GEFORCE NOW SITE") {
+                                        try {
+                                            ctx.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(GeForceNow.WEBSITE))
+                                                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        } catch (e: Exception) {
+                                        }
+                                    }
+                                }
+                                Hint(
+                                    "▶ Play opens GeForce NOW and starts the game straight away. Free-tier queues " +
+                                        "and GeForce NOW's own messages still show first.",
+                                )
+                            } else {
+                                Hint("${chosen.label} starts games by their ID. The game must already be installed in ${chosen.label}.")
+                            }
                         }
                         EmuInput.NONE -> {
                             Hint("${chosen.label} can't be told which game to start, so the tile opens it and you pick the game there. Play time is still tracked.")
