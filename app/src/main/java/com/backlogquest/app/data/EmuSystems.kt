@@ -141,6 +141,7 @@ object EmuSystems {
         ),
         Info("gamehub", listOf("GameHub", "GameHub Lite"), emptyList(), "Windows PC games (Wine-based)"),
         Info("gamenative", listOf("GameNative", "PocketRig"), listOf("app.gamenative", "com.hcode91.pocketrig"), "Steam, Epic and GOG PC games (Wine-based)"),
+        Info("geforcenow", listOf("GeForce NOW"), listOf("com.nvidia.geforcenow"), "PC games streamed from NVIDIA's cloud"),
         Info("winlator", listOf("Winlator"), listOf("com.winlator"), "Windows PC games (Wine-based)"),
         // One system
         Info("eden", listOf("Eden", "Eden Nightly"), listOf("dev.eden", "dev.legacy.eden"), "Nintendo Switch"),

@@ -515,7 +515,7 @@ object Platforms {
         ),
         group(
             "Computers",
-            "Windows PC" to listOf("Your PC", "GameHub", "GameNative", "PocketRig", "DroidDeck"),
+            "Windows PC" to listOf("Your PC", "GameHub", "GameNative", "PocketRig", "GeForce NOW", "DroidDeck"),
             "Windows 9x PC" to listOf("PocketFloppy"),
             "DOS PC" to listOf("PocketFloppy", RA),
             "Commodore Amiga" to listOf("WinUAE", RA),
