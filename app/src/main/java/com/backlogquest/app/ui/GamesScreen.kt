@@ -52,6 +52,7 @@ import com.backlogquest.app.data.BUCKETS
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.Completion
 import com.backlogquest.app.data.Game
+import com.backlogquest.app.data.GeForceNow
 import com.backlogquest.app.data.RefData
 import com.backlogquest.app.data.WISH_TAGS
 import com.backlogquest.app.data.WishItem
@@ -78,6 +79,7 @@ private val LIB_TABS = listOf(
 
 private fun buildList(
     s: AppState, ref: RefData, tab: String, search: String, time: String, wishTag: String, sort: String,
+    gfnOnly: Set<String>? = null,
 ): List<LibItem> {
     val q = search.trim().lowercase()
     fun match(title: String, extra: String) =
@@ -141,7 +143,9 @@ private fun buildList(
         else -> {
             val list = s.games.filter {
                 it.status == tab && match(it.title, playedOn(s, it)) &&
-                    (tab != "backlog" || inBucket(it.est, time))
+                    (tab != "backlog" || inBucket(it.est, time)) &&
+                    // Only games on GeForce NOW (by game id), when that filter is on.
+                    (tab != "backlog" || gfnOnly == null || it.id in gfnOnly)
             }
             val sorted = if (tab == "backlog" && sort == "short") {
                 list.sortedWith(compareBy<Game>({ if (it.est > 0) it.est else 1e9 }, { it.title.lowercase() }))
@@ -165,8 +169,16 @@ fun GamesScreen(
 ) {
     val s = vm.state
     val ref = vm.ref
-    val rows = remember(s, ref, f.libTab, f.search, f.time, f.wishTag, f.sort) {
-        buildList(s, ref, f.libTab, f.search, f.time, f.wishTag, f.sort)
+    // Which of your games are on GeForce NOW (game id → how to start it there).
+    LaunchedEffect(f.libTab) { if (f.libTab == "backlog") vm.loadGeForceNow() }
+    val gfnIndex = vm.gfnIndex
+    val gfn = remember(s.games, gfnIndex) {
+        if (gfnIndex == null) emptyMap()
+        else s.games.filter { it.status == "backlog" }
+            .mapNotNull { g -> GeForceNow.find(g.title, gfnIndex)?.let { g.id to it } }.toMap()
+    }
+    val rows = remember(s, ref, f.libTab, f.search, f.time, f.wishTag, f.sort, f.gfnOnly, gfn) {
+        buildList(s, ref, f.libTab, f.search, f.time, f.wishTag, f.sort, if (f.gfnOnly) gfn.keys else null)
     }
     val counts = remember(s, ref) {
         LIB_TABS.associate { (id, _) ->
@@ -207,6 +219,23 @@ fun GamesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChipRow(BUCKETS, f.time) { f.time = it }
                     if (f.libTab == "wishlist") ChipRow(WISH_TAGS, f.wishTag) { f.wishTag = it }
+                    if (f.libTab == "backlog") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TabChip(
+                                if (gfnIndex == null) "On GeForce NOW" else "On GeForce NOW ${"%,d".format(gfn.size)}",
+                                f.gfnOnly,
+                            ) { f.gfnOnly = !f.gfnOnly }
+                            if (gfnIndex == null && vm.gfnError.isBlank()) Hint("Checking GeForce NOW…")
+                        }
+                        if (vm.gfnError.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Hint(vm.gfnError, Modifier.weight(1f))
+                                TabChip("Try again", false) { vm.loadGeForceNow(force = true) }
+                            }
+                        } else if (f.gfnOnly && gfn.isNotEmpty()) {
+                            Hint("You need to own a game on the store shown to play it on GeForce NOW.")
+                        }
+                    }
                     ChipRow(
                         listOf("az" to "A–Z", "short" to "Shortest first") +
                             if (f.libTab == "wishlist") listOf("platform" to "Platform", "price" to "Cheapest first") else emptyList(),
@@ -249,7 +278,7 @@ fun GamesScreen(
             item(span = full) {
                 Panel {
                     Hint(
-                        if (f.search.isNotBlank() || f.time != "any" || f.wishTag != "all") "No games match these filters."
+                        if (f.search.isNotBlank() || f.time != "any" || f.wishTag != "all" || (f.libTab == "backlog" && f.gfnOnly)) "No games match these filters."
                         else if (f.libTab == "backlog") "Nothing here yet. Add the games you own but haven't finished."
                         else "Nothing here yet."
                     )
@@ -274,8 +303,10 @@ fun GamesScreen(
                             achText(g),
                         ).filter { it.isNotBlank() }.joinToString(" · ")
                     } else {
-                        listOf(playedOn(s, g), g.genre, if (g.series.isNotBlank()) "${g.series} series" else "", estText(g), playedText(g.hours), achText(g))
-                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        listOf(
+                            playedOn(s, g), g.genre, if (g.series.isNotBlank()) "${g.series} series" else "", estText(g), playedText(g.hours), achText(g),
+                            gfn[g.id]?.let { h -> if (h.store.isBlank()) "On GeForce NOW" else "On GeForce NOW (${h.store})" }.orEmpty(),
+                        ).filter { it.isNotBlank() }.joinToString(" · ")
                     }
                     if (f.grid) {
                         GridCard(
@@ -285,6 +316,7 @@ fun GamesScreen(
                                 playedOn(s, g),
                                 if (g.est > 0 && g.status != "beaten") "${fmtNum(g.est)}h" else "",
                                 achText(g),
+                                if (g.id in gfn) "GFN" else "",
                             ).filter { it.isNotBlank() }.joinToString(" · "),
                         ) { onEdit(g.id) }
                     } else {

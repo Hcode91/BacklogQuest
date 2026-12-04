@@ -59,6 +59,8 @@ Your Pocket emulators are sent a `com.hcode91.pocket.LAUNCH_GAME` request (their
 
 **GeForce NOW** (cloud games): pick GeForce NOW in How to start it and the game's GeForce NOW ID is filled in from its title, using NVIDIA's public list of supported games (read once a day) plus a few games that list leaves out, such as Genshin Impact. ▶ Play and the home icon then open the GeForce NOW app and start the stream straight away, as if you'd pressed Play. If a game isn't found, **Open GeForce NOW site**, open the game there and paste its address (or the `game-id` in it) into the box.
 
+The Backlog also checks which of your games are on GeForce NOW: they show **On GeForce NOW (store)** (or **GFN** on covers), and the **On GeForce NOW** chip shows just those. You need to own a game on the store shown to play it there.
+
 Emulators that can't be told which game to start (RPCSX, and any other emulator the app recognises on your phone, such as 86BoxDroid, WinUAE, AppleWinDroid, Delta Touch, DroidDeck or GameHub) are listed under **Other emulators on this phone**: their tile opens the emulator, you pick the game there, and play time is still tracked.
 
 ## Screenshots while you play

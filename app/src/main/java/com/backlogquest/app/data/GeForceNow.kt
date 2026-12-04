@@ -69,18 +69,30 @@ object GeForceNow {
     /** The title without a trailing "… Edition" / "Director's Cut". */
     fun withoutEdition(normalised: String): String = normalised.replace(EDITION, "").trim()
 
-    /** A game on the public list: its title and cms-id. */
-    data class Entry(val title: String, val cmsId: Long)
+    /** A game on the public list: its title, cms-id and the store you need to own it on. */
+    data class Entry(val title: String, val cmsId: Long, val store: String = "")
 
-    /** Reads the public list's JSON (an array of {"id": 100932911, "title": "41 Hours", …}). */
+    /** Reads the public list's JSON (an array of {"id": 100932911, "title": "41 Hours", "store": "Steam", …}). */
     fun parseList(json: String): List<Entry> {
         val a = JSONArray(json)
         return (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optLong("id", 0L)
             val title = o.optString("title", "")
-            if (id <= 0L || title.isBlank()) null else Entry(title, id)
+            if (id <= 0L || title.isBlank()) null else Entry(title, id, o.optString("store", ""))
         }
+    }
+
+    /** A game found on GeForce NOW: the ID to start it with, and its store ("" if unknown). */
+    data class Hit(val id: String, val store: String)
+
+    /** The list, ready for looking many titles up quickly. */
+    class Index(list: List<Entry>) {
+        val size = list.size
+        private val named = list.map { normalise(it.title) to it }
+        val byName: Map<String, Entry> = named.reversed().toMap()
+        val byBare: Map<String, Entry> = named.reversed().associate { (n, e) -> withoutEdition(n) to e }
+        val names: List<Pair<String, Entry>> = named
     }
 
     /**
@@ -88,17 +100,19 @@ object GeForceNow {
      * same title ignoring "… Edition", or else a single list game that starts with the title
      * (e.g. "Cyberpunk 2077" for "Cyberpunk 2077: Ultimate Edition"). Null if nothing fits.
      */
-    fun match(title: String, list: List<Entry>): String? {
+    fun match(title: String, list: List<Entry>): String? = find(title, Index(list))?.id
+
+    /** As [match], with the store too, using a ready-made [Index]. */
+    fun find(title: String, index: Index): Hit? {
         val want = normalise(title)
         if (want.isBlank()) return null
-        KNOWN[want]?.let { return it }
-        KNOWN[withoutEdition(want)]?.let { return it }
-        val byName = list.groupBy { normalise(it.title) }
-        byName[want]?.let { return it.first().cmsId.toString() }
         val bare = withoutEdition(want)
-        list.firstOrNull { withoutEdition(normalise(it.title)) == bare }?.let { return it.cmsId.toString() }
-        val starts = list.filter { normalise(it.title).startsWith("$bare ") }
-        return starts.singleOrNull()?.cmsId?.toString()
+        (KNOWN[want] ?: KNOWN[bare])?.let { return Hit(it, "") }
+        fun hit(e: Entry) = Hit(e.cmsId.toString(), e.store)
+        index.byName[want]?.let { return hit(it) }
+        index.byBare[bare]?.let { return hit(it) }
+        val starts = index.names.filter { (n, _) -> n.startsWith("$bare ") }.distinctBy { it.second.cmsId }
+        return starts.singleOrNull()?.second?.let { hit(it) }
     }
 
     private const val CACHE_FILE = "geforcenow-games.json"
@@ -124,4 +138,7 @@ object GeForceNow {
     suspend fun lookup(ctx: Context, title: String): String? = withContext(Dispatchers.IO) {
         KNOWN[normalise(title)] ?: match(title, list(ctx))
     }
+
+    /** The whole list as an [Index] (from the copy on the phone if it's under a day old). */
+    suspend fun index(ctx: Context): Index = withContext(Dispatchers.IO) { Index(list(ctx)) }
 }

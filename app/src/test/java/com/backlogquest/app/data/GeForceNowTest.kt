@@ -26,7 +26,7 @@ class GeForceNowTest {
 
     @Test fun readsTheList() {
         assertEquals(7, list.size)
-        assertEquals(GeForceNow.Entry("41 Hours", 100932911), list.first())
+        assertEquals(GeForceNow.Entry("41 Hours", 100932911, "Steam"), list.first())
     }
 
     @Test fun playLinkUsesGameIdOrCmsId() {
@@ -76,5 +76,14 @@ class GeForceNowTest {
         assertEquals("cyberpunk 2077", GeForceNow.withoutEdition(GeForceNow.normalise("Cyberpunk 2077: Ultimate Edition")))
         assertEquals("death stranding", GeForceNow.withoutEdition(GeForceNow.normalise("Death Stranding Director's Cut")))
         assertEquals("hades", GeForceNow.withoutEdition("hades"))
+    }
+
+    @Test fun findGivesTheStore() {
+        val index = GeForceNow.Index(list)
+        assertEquals(GeForceNow.Hit("100013311", "Epic"), GeForceNow.find("Fortnite", index))
+        assertEquals(GeForceNow.Hit("100100001", "Steam"), GeForceNow.find("Cyberpunk 2077", index))
+        assertEquals(GeForceNow.Hit(genshin, ""), GeForceNow.find("Genshin Impact", index))
+        assertNull(GeForceNow.find("Not On It", index))
+        assertEquals(7, index.size)
     }
 }

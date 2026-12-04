@@ -74,6 +74,32 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
 
     fun priceFor(title: String): Price? = state.prices[normTitle(title)]
 
+    // ---------------- GeForce NOW ----------------
+
+    /** NVIDIA's list of GeForce NOW games, once loaded (null until then). */
+    var gfnIndex by mutableStateOf<GeForceNow.Index?>(null)
+        private set
+    /** Why the list couldn't be loaded ("" if it's fine). */
+    var gfnError by mutableStateOf("")
+        private set
+    private var gfnLoading = false
+
+    /** Loads the GeForce NOW list (the phone's copy if under a day old) to see which games are on it. */
+    fun loadGeForceNow(force: Boolean = false) {
+        if (gfnLoading || (gfnIndex != null && !force)) return
+        gfnLoading = true
+        gfnError = ""
+        viewModelScope.launch {
+            try {
+                gfnIndex = GeForceNow.index(getApplication())
+            } catch (e: Exception) {
+                gfnError = "Couldn't get the GeForce NOW game list. Check your connection."
+            } finally {
+                gfnLoading = false
+            }
+        }
+    }
+
     // ---------------- Playing games ----------------
 
     /** A finished play session waiting for you to confirm the time. */

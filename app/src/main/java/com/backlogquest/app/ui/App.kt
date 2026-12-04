@@ -77,6 +77,8 @@ class Filters {
     var libTab by mutableStateOf("backlog")
     var grid by mutableStateOf(true)
     var search by mutableStateOf("")
+    /** Backlog: only games you can play on GeForce NOW. */
+    var gfnOnly by mutableStateOf(false)
 }
 
 /** What the edit sheet is showing: a new game, or an existing one by id. */
