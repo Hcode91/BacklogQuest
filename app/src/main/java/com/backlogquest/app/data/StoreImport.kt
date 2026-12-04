@@ -139,6 +139,19 @@ class StoreSignIn(val store: GameStore) {
         const val STEAM_CONFIG = "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig"
         val STEAM_LOGIN = "https://store.steampowered.com/login/?redir=${Http.enc("pointssummary/ajaxgetasyncconfig")}"
 
+        /**
+         * The steamLoginSecure cookie is "<SteamID>||<token>" (URL-encoded): returns the token,
+         * or null if the cookie isn't there.
+         */
+        fun steamJwtFromCookies(cookies: String): String? {
+            val value = cookies.split(";").map { it.trim() }
+                .firstOrNull { it.startsWith("steamLoginSecure=") }
+                ?.substringAfter("=") ?: return null
+            val decoded = try { java.net.URLDecoder.decode(value, "UTF-8") } catch (e: Exception) { value }
+            val jwt = decoded.substringAfter("||", "")
+            return jwt.takeIf { it.count { c -> c == '.' } == 2 }
+        }
+
         const val XBOX_CLIENT = "000000004C12AE6F"
         const val XBOX_REDIRECT = "https://login.live.com/oauth20_desktop.srf"
     }
@@ -254,6 +267,30 @@ class StoreSignIn(val store: GameStore) {
             } else null
             else -> null
         }
+    }
+
+    /**
+     * Steam: gets the token with the window's sign-in cookies, in the background, whatever page
+     * Steam shows after signing in (it sometimes lands on Points History instead of the token
+     * page). Falls back to the token inside the steamLoginSecure cookie. Null if not signed in.
+     * Call off the main thread.
+     */
+    fun steamTokenFromCookies(cookies: String?): String? {
+        if (store != GameStore.STEAM || cookies.isNullOrBlank() || !cookies.contains("steamLoginSecure=")) return null
+        try {
+            val r = Http.call(
+                STEAM_CONFIG,
+                headers = mapOf(
+                    "Cookie" to cookies,
+                    "Accept" to "application/json, text/plain, */*",
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Referer" to "https://store.steampowered.com/pointssummary/",
+                ),
+            )
+            if (r.code in 200..299) resultFromText(r.body)?.let { return it }
+        } catch (e: Exception) {
+        }
+        return steamJwtFromCookies(cookies)
     }
 
     /** Turns page text into a result, or null if this page doesn't have it yet. */

@@ -130,7 +130,10 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> U
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         PixelButton("I'VE SIGNED IN", kind = BtnKind.B) {
                             stuck = ""
-                            webView?.loadUrl(signIn.retryUrl)
+                            // Steam: ask for the token with the sign-in cookies first.
+                            steamFromCookies(signIn, onResult = { r -> onResult(r) }) {
+                                webView?.loadUrl(signIn.retryUrl)
+                            }
                         }
                         Hint("Tap this if nothing happens after signing in.", Modifier.weight(1f))
                     }
@@ -157,6 +160,27 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> U
             }
         }
     }
+}
+
+/**
+ * Steam only: gets the token in the background with the window's sign-in cookies, then calls
+ * [onResult]; if that doesn't work (or it isn't Steam), calls [otherwise] instead.
+ */
+private fun steamFromCookies(signIn: StoreSignIn, onResult: (String) -> Unit, otherwise: () -> Unit) {
+    if (signIn.store != GameStore.STEAM) return otherwise()
+    val cookies = try {
+        listOf("https://store.steampowered.com", "https://steamcommunity.com")
+            .mapNotNull { CookieManager.getInstance().getCookie(it) }
+            .firstOrNull { it.contains("steamLoginSecure=") }
+    } catch (e: Exception) {
+        null
+    }
+    if (cookies == null) return otherwise()
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    Thread {
+        val token = signIn.steamTokenFromCookies(cookies)
+        main.post { if (token != null) onResult(token) else otherwise() }
+    }.start()
 }
 
 /** The browser window used to sign in. Watches pages for the code/token that means you're in. */
@@ -238,10 +262,13 @@ private fun signInWebView(
             // Back on the store's site after signing in: fetch the token page.
             if (sawSignInPage && !fetchedAfterSignIn && signIn.isBackOnSite(u)) {
                 fetchedAfterSignIn = true
-                view.loadUrl(signIn.retryUrl)
+                steamFromCookies(signIn, onResult) { view.loadUrl(signIn.retryUrl) }
                 return
             }
-            if (signIn.wantsPageText(u)) readPage(view, u)
+            if (signIn.wantsPageText(u)) {
+                // Steam can show a normal page here instead of the token: use the cookies then.
+                steamFromCookies(signIn, onResult) { readPage(view, u) }
+            }
         }
     }
     web.loadUrl(signIn.startUrl)
