@@ -178,6 +178,7 @@ fun BacklogApp(vm: BacklogViewModel) {
     vm.webImport?.let { address -> WebImportSheet(vm, address, onDismiss = { vm.webImport = null }) }
     if (vm.csvImportOpen) CsvImportSheet(vm) { vm.csvImportOpen = false }
     if (vm.duplicatesOpen) DuplicatesSheet(vm) { vm.duplicatesOpen = false }
+    if (vm.gfnListOpen) GfnListDialog(vm) { vm.gfnListOpen = false }
     vm.lastCrash?.let { details -> CrashDialog(details, onDone = vm::dismissCrash) }
     SessionDialog(vm)
 }

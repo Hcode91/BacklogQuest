@@ -235,6 +235,17 @@ fun GamesScreen(
                         } else if (f.gfnOnly && gfn.isNotEmpty()) {
                             Hint("You need to own a game on the store shown to play it on GeForce NOW.")
                         }
+                        if (f.gfnOnly) {
+                            val extra = gfnIndex?.extra?.size ?: 0
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Hint(
+                                    if (extra == 0) "Add gg.deals' fuller list of GeForce NOW games to find more."
+                                    else "Includes gg.deals' list. Update it now and then to add new games.",
+                                    Modifier.weight(1f),
+                                )
+                                PixelButton("UPDATE GFN LIST") { vm.gfnListOpen = true }
+                            }
+                        }
                     }
                     ChipRow(
                         listOf("az" to "A–Z", "short" to "Shortest first") +

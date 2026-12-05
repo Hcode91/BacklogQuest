@@ -86,4 +86,34 @@ class GeForceNowTest {
         assertNull(GeForceNow.find("Not On It", index))
         assertEquals(7, index.size)
     }
+
+    @Test fun ggDealsTitlesAreFoundWithoutAnId() {
+        val index = GeForceNow.Index(list, listOf("Honkai: Star Rail", "Zenless Zone Zero"))
+        assertEquals(GeForceNow.Hit("", ""), GeForceNow.find("Honkai Star Rail", index))
+        assertEquals(GeForceNow.Hit("", ""), GeForceNow.find("Zenless Zone Zero - Deluxe Edition", index))
+        // The NVIDIA list (with an ID) still wins.
+        assertEquals(GeForceNow.Hit("100013311", "Epic"), GeForceNow.find("Fortnite", GeForceNow.Index(list, listOf("Fortnite"))))
+        assertNull(GeForceNow.find("Honkai Impact 3rd", index))
+    }
+
+    @Test fun mergingOnlyAddsNewTitles() {
+        val (merged, added) = GeForceNow.mergeTitles(listOf("Hades", "Fortnite®"), listOf("hades", "FORTNITE", "Celeste", "Celeste", " "))
+        assertEquals(listOf("Hades", "Fortnite®", "Celeste"), merged)
+        assertEquals(1, added)
+    }
+
+    @Test fun readsAPageResult() {
+        // evaluateJavascript hands back the script's string as a JSON string.
+        val raw = "\"{\\\"challenge\\\":false,\\\"titles\\\":[\\\"Hades\\\",\\\" Celeste \\\",\\\"Hades\\\"],\\\"lastPage\\\":42}\""
+        assertEquals(GeForceNow.PageResult(false, listOf("Hades", "Celeste"), 42), GeForceNow.parsePage(raw))
+        assertEquals(GeForceNow.PageResult(true, emptyList(), 0), GeForceNow.parsePage("{\"challenge\":true,\"titles\":[],\"lastPage\":0}"))
+        assertNull(GeForceNow.parsePage("null"))
+        assertNull(GeForceNow.parsePage(null))
+    }
+
+    @Test fun savedListRoundTrips() {
+        val e = GeForceNow.Extra(listOf("Hades", "Celeste"), resumePage = 7, updated = 123L)
+        assertEquals(e, GeForceNow.parseExtra(GeForceNow.extraJson(e)))
+        assertEquals("https://gg.deals/games/geforce-now-game-list/?page=3", GeForceNow.ggDealsPage(3))
+    }
 }

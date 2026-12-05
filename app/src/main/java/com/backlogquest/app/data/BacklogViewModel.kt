@@ -83,6 +83,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
     var gfnError by mutableStateOf("")
         private set
     private var gfnLoading = false
+    /** The window that updates the list of GeForce NOW games from gg.deals. */
+    var gfnListOpen by mutableStateOf(false)
 
     /** Loads the GeForce NOW list (the phone's copy if under a day old) to see which games are on it. */
     fun loadGeForceNow(force: Boolean = false) {
