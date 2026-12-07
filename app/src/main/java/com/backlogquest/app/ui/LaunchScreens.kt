@@ -125,6 +125,8 @@ fun LaunchSetupDialog(
     // PocketPlug: fill in the machine's set name from the game's platform.
     LaunchedEffect(emu) {
         if (emu == "pocketplug" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPlugSets[platform].orEmpty()
+        // PocketPager: a pager model's tile opens that model
+        if (emu == "pocketpager" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPagerModels[platform].orEmpty()
         // PocketPear finds the game by name, so the tile's own title is the right start
         if (emu == "pocketpear" && gameId.isBlank()) gameId = title
         // GeForce NOW: look the game's ID up by its title.

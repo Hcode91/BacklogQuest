@@ -226,10 +226,11 @@ object Emulators {
         ) { i, l, _ -> pocket(i, null, l.gameId) },
         Emulator("pocketcentury", "PocketCentury", listOf("com.hcode91.pocketcentury/*"), EmuInput.NONE, listOf("100-in-1", "sy-909"))
             { i, _, _ -> pocket(i, null, "") },
-        // Bold 9000 games start by name; with no name it opens the RIM pagers.
+        // Bold 9000 games start by name, a pager model (850, 857, 950, 957) opens that pager,
+        // and with no name it opens the pager used last.
         Emulator(
             "pocketpager", "PocketPager", listOf("com.hcode91.pocketpager/*"), EmuInput.ID, listOf("rim", "pager", "blackberry"),
-            idHint = "Bold 9000 game, e.g. BrickBreaker (leave empty for the RIM pagers)",
+            idHint = "Bold 9000 game, e.g. BrickBreaker, or a pager model: 850, 857, 950 or 957",
         ) { i, l, _ -> pocket(i, null, l.gameId) },
         Emulator("swfpocket", "SWF Pocket", listOf("dev.swfpocket/*"), EmuInput.FILE, listOf("flash", "swf"))
             { i, _, uri -> pocket(i, uri, "") },

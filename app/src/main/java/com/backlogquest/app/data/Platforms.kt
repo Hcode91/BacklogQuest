@@ -18,6 +18,14 @@ object Platforms {
      * The PocketPlug set name for each PocketPlug platform, filled in for you when you set up a
      * tile with PocketPlug. Machines with several sets use the main one.
      */
+    /** The model a PocketPager pager tile opens, filled in for you when the tile uses PocketPager. */
+    val pocketPagerModels: Map<String, String> = mapOf(
+        "RIM 850" to "850",
+        "RIM 857" to "857",
+        "RIM 950" to "950",
+        "RIM 957" to "957",
+    )
+
     val pocketPlugSets: Map<String, String> = mapOf(
         "ColecoVision" to "adam",
         "Radofin 1292 / 1392 APVS" to "1292apvs",
@@ -340,6 +348,10 @@ object Platforms {
             "Symbian phones" to listOf("EKA2L1"),
             "Java phone games" to listOf("J2ME Loader", "EKA2L1"),
             "RIM pagers (850 / 857 / 950 / 957)" to listOf("PocketPager"),
+            "RIM 850" to listOf("PocketPager"),
+            "RIM 857" to listOf("PocketPager"),
+            "RIM 950" to listOf("PocketPager"),
+            "RIM 957" to listOf("PocketPager"),
             "BlackBerry Bold 9000 (OS 5)" to listOf("PocketPager"),
         ),
         group(

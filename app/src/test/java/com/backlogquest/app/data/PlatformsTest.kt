@@ -53,6 +53,11 @@ class PlatformsTest {
         assertEquals(listOf("PlayStation 2", "Pico-8"), Store.loadState(dir)!!.platforms)
     }
 
+    @Test fun everyPocketPagerModelIsAPlatform() {
+        val names = Platforms.defaults.map { it.name }.toSet()
+        Platforms.pocketPagerModels.keys.forEach { assertTrue("$it is a platform", it in names) }
+    }
+
     @Test fun everyPocketPlugPlatformHasASet() {
         val pp = Platforms.defaults.filter { "PocketPlug" in it.playedWith }.map { it.name }
         pp.forEach { assertTrue("$it has a PocketPlug set", it in Platforms.pocketPlugSets) }
