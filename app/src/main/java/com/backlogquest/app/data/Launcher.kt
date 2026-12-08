@@ -232,6 +232,14 @@ object Emulators {
             "pocketpager", "PocketPager", listOf("com.hcode91.pocketpager/*"), EmuInput.ID, listOf("rim", "pager", "blackberry"),
             idHint = "Bold 9000 game, e.g. BrickBreaker, or a pager model: 850, 857, 950 or 957",
         ) { i, l, _ -> pocket(i, null, l.gameId) },
+        // PocketKiln runs PC games recompiled to native Android; it starts one by its game ID.
+        Emulator(
+            "pocketkiln", "PocketKiln", listOf("com.hcode91.pocketkiln/.MainActivity"), EmuInput.ID, listOf("windows pc"),
+            idHint = "PocketKiln game ID, e.g. sadx-steam (filled in for supported games)",
+        ) { i, l, _ ->
+            i.action = "com.hcode91.pocketkiln.PLAY"
+            i.putExtra("game_id", l.gameId.trim())
+        },
         Emulator("swfpocket", "SWF Pocket", listOf("dev.swfpocket/*"), EmuInput.FILE, listOf("flash", "swf"))
             { i, _, uri -> pocket(i, uri, "") },
         Emulator(
@@ -240,6 +248,17 @@ object Emulators {
         ) { i, l, _ -> pocket(i, null, l.gameId) },
         Emulator("pocketr5900", "PocketR5900", listOf("com.ps2x.runner/*"), EmuInput.NONE, listOf("ps2")) { _, _, _ -> },
     )
+
+    /** PocketKiln's game IDs, by the normalised titles a tile might have. */
+    val pocketKilnGames: Map<String, String> = mapOf(
+        "sonicadventuredx" to "sadx-steam",
+        "sonicadventuredxdirectorscut" to "sadx-steam",
+        "sonicadventuredeluxe" to "sadx-steam",
+    )
+
+    /** PocketKiln game ID for a tile title, or "" when PocketKiln doesn't support it. */
+    fun pocketKilnId(title: String): String =
+        pocketKilnGames[title.lowercase().filter { it.isLetterOrDigit() }].orEmpty()
 
     /** The request your Pocket emulators answer to start a game: the file as data, or the game's ID. */
     const val POCKET_LAUNCH = "com.hcode91.pocket.LAUNCH_GAME"

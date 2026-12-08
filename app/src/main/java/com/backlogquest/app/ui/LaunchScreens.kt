@@ -55,7 +55,7 @@ private val NAMED_GAMES = setOf("pocketplug", "pocketpenguin", "pocketreel", "po
 /** Your own apps that answer BacklogQuest's launch request in their latest builds. */
 private val YOUR_APPS = setOf(
     "pocketplug", "pocketchroma", "pocketpenguin", "pocketsprout", "pocketreel", "pocketcarioca",
-    "pocketouya", "pocketcentury", "swfpocket", "rpgpocket",
+    "pocketouya", "pocketcentury", "swfpocket", "rpgpocket", "pocketkiln",
 )
 
 /** "NetherSX2 · Kingdom Hearts.iso" */
@@ -127,6 +127,8 @@ fun LaunchSetupDialog(
         if (emu == "pocketplug" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPlugSets[platform].orEmpty()
         // PocketPager: a pager model's tile opens that model
         if (emu == "pocketpager" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPagerModels[platform].orEmpty()
+        // PocketKiln: supported games get their ID from the tile's title
+        if (emu == "pocketkiln" && gameId.isBlank()) gameId = Emulators.pocketKilnId(title)
         // PocketPear finds the game by name, so the tile's own title is the right start
         if (emu == "pocketpear" && gameId.isBlank()) gameId = title
         // GeForce NOW: look the game's ID up by its title.
