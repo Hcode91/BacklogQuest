@@ -22,6 +22,7 @@ class LaunchAllTest {
         assertEquals("sadx-steam", Emulators.pocketKilnId("Sonic Adventure DX"))
         assertEquals("sadx-steam", Emulators.pocketKilnId("Sonic Adventure DX: Director's Cut"))
         assertEquals("", Emulators.pocketKilnId("Half-Life"))
+        assertEquals("noskin-steam", Emulators.pocketKilnId("NO-SKIN"))
         assertEquals("ios-marble-blast-mobile", Emulators.pocketKilnId("Marble Blast Mobile"))
         assertEquals("ios-glyder-2-ipad", Emulators.pocketKilnId("Glyder 2"))
         assertEquals("ios-battlefield-bad-company-2", Emulators.pocketKilnId("Battlefield: Bad Company 2"))

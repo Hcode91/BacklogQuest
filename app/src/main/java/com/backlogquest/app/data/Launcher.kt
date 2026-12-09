@@ -254,6 +254,7 @@ object Emulators {
         "sonicadventuredx" to "sadx-steam",
         "sonicadventuredxdirectorscut" to "sadx-steam",
         "sonicadventuredeluxe" to "sadx-steam",
+        "noskin" to "noskin-steam",
         "marbleblastmobile" to "ios-marble-blast-mobile",
         "marbleblast" to "ios-marble-blast-mobile",
         "glyder2" to "ios-glyder-2-ipad",
