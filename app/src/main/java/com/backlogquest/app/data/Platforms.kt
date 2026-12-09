@@ -157,6 +157,7 @@ object Platforms {
         "Mephisto Blitz- und Problemlösungs-Modul (2025)" to "bup25",
         "BT Merlin M2105" to "btm2105",
         "Busicom 141-PF" to "busicom",
+        "Bandai Zaxxon (VFD)" to "bzaxxon",
         "Advance Bright Mini Joystick 80-in-1" to "ablmini",
         "Advance Bright Joystick 14-in-1" to "ablwikid",
         "Advance Bright Wireless Tennis" to "abltenni",
