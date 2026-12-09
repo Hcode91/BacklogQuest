@@ -466,6 +466,7 @@ object Platforms {
             "Mephisto Blitz- und Problemlösungs-Modul (2025)" to listOf(PP),
             "BT Merlin M2105" to listOf(PP),
             "Busicom 141-PF" to listOf(PP),
+            "Bandai Zaxxon (VFD)" to listOf(PP),
             "Advance Bright Mini Joystick 80-in-1" to listOf(PP),
             "Advance Bright Joystick 14-in-1" to listOf(PP),
             "Advance Bright Wireless Tennis" to listOf(PP),
