@@ -232,9 +232,9 @@ object Emulators {
             "pocketpager", "PocketPager", listOf("com.hcode91.pocketpager/*"), EmuInput.ID, listOf("rim", "pager", "blackberry"),
             idHint = "Bold 9000 game, e.g. BrickBreaker, or a pager model: 850, 857, 950 or 957",
         ) { i, l, _ -> pocket(i, null, l.gameId) },
-        // PocketKiln runs PC games recompiled to native Android; it starts one by its game ID.
+        // PocketKiln runs PC and iPhone games recompiled to native Android; it starts one by its game ID.
         Emulator(
-            "pocketkiln", "PocketKiln", listOf("com.hcode91.pocketkiln/.MainActivity"), EmuInput.ID, listOf("windows pc"),
+            "pocketkiln", "PocketKiln", listOf("com.hcode91.pocketkiln/.MainActivity"), EmuInput.ID, listOf("windows pc", "ios", "iphone", "ipod"),
             idHint = "PocketKiln game ID, e.g. sadx-steam (filled in for supported games)",
         ) { i, l, _ ->
             i.action = "com.hcode91.pocketkiln.PLAY"
@@ -254,6 +254,12 @@ object Emulators {
         "sonicadventuredx" to "sadx-steam",
         "sonicadventuredxdirectorscut" to "sadx-steam",
         "sonicadventuredeluxe" to "sadx-steam",
+        "marbleblastmobile" to "ios-marble-blast-mobile",
+        "marbleblast" to "ios-marble-blast-mobile",
+        "glyder2" to "ios-glyder-2-ipad",
+        "glyder2foripad" to "ios-glyder-2-ipad",
+        "battlefieldbadcompany2" to "ios-battlefield-bad-company-2",
+        "bfbc2" to "ios-battlefield-bad-company-2",
     )
 
     /** PocketKiln game ID for a tile title, or "" when PocketKiln doesn't support it. */

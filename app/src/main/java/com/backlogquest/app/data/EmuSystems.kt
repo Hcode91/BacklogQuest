@@ -206,8 +206,8 @@ object EmuSystems {
             listOf("RIM 850, 857, 950 and 957 pagers (hardware emulation)", "BlackBerry Bold 9000 with OS 5.0 (RIM's Java OS on its own VM)"),
         ),
         Info(
-            "pocketkiln", listOf("PocketKiln"), listOf("com.hcode91.pocketkiln"), "Windows PC games recompiled to native Android",
-            listOf("Sonic Adventure DX (Steam version)"),
+            "pocketkiln", listOf("PocketKiln"), listOf("com.hcode91.pocketkiln"), "PC and iPhone games recompiled to native Android",
+            listOf("Sonic Adventure DX (Steam version)", "iPhone: Marble Blast Mobile, Glyder 2 (iPad), Battlefield: Bad Company 2"),
         ),
         Info("pocketcentury", listOf("PocketCentury"), listOf("com.hcode91.pocketcentury"), "100-in-1 Retro Gaming Console (SY-909)"),
         Info("pocketcarioca", listOf("PocketCarioca", "Zeebx"), listOf("com.hcode91.pocketcarioca", "io.github.zeebxteam.zeebx"), "Zeebo"),

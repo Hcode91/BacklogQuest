@@ -342,7 +342,7 @@ object Platforms {
             "Phones",
             "Android" to listOf("Your phone"),
             "Legacy Android" to emptyList(),
-            "iOS" to listOf("PocketPear"),
+            "iOS" to listOf("PocketPear", "PocketKiln"),
             "Windows Phone" to listOf("PocketRelic"),
             "Nokia N-Gage" to listOf("EKA2L1"),
             "Symbian phones" to listOf("EKA2L1"),
