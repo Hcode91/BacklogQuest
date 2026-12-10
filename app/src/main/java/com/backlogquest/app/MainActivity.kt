@@ -16,6 +16,11 @@ import com.backlogquest.app.ui.BacklogApp
 import com.backlogquest.app.ui.BacklogTheme
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Opens the app on this tab (a Tab name, e.g. "FREE"). */
+        const val EXTRA_TAB = "tab"
+    }
+
     private val vm: BacklogViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +40,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handlePlay(intent)
             handleShare(intent)
+            handleTab(intent)
         }
     }
 
@@ -42,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handlePlay(intent)
         handleShare(intent)
+        handleTab(intent)
     }
 
     /** A page was shared from a browser: offer to add its games to the wishlist. */
@@ -58,6 +65,13 @@ class MainActivity : ComponentActivity() {
         // Back from a game started here: work out how long you played.
         vm.checkSession()
         vm.syncPocketPlug()
+    }
+
+    /** A notification asked for a tab (Free games). */
+    private fun handleTab(intent: Intent?) {
+        val tab = intent?.getStringExtra(EXTRA_TAB) ?: return
+        intent.removeExtra(EXTRA_TAB)
+        vm.requestedTab = tab
     }
 
     /** A home-screen game icon was tapped: start that game straight away. */

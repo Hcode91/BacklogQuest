@@ -62,6 +62,7 @@ enum class Tab(val icon: String, val label: String) {
     SPIN("◔", "SPIN"),
     GAMES("≡", "GAMES"),
     DISCOVER("◎", "DISCOVER"),
+    FREE("◈", "FREE"),
     UPCOMING("◷", "UPCOMING"),
     RELEASED("✦", "NEW"),
     EMULATORS("◫", "EMULATORS"),
@@ -101,6 +102,10 @@ fun BacklogApp(vm: BacklogViewModel) {
     val discoverSaved = rememberSaveableStateHolder()
 
     BackHandler(enabled = tab != Tab.NOW) { tab = Tab.NOW }
+    // A notification asked for a tab.
+    LaunchedEffect(vm.requestedTab) {
+        vm.requestedTab?.let { name -> Tab.entries.firstOrNull { it.name == name }?.let { tab = it }; vm.requestedTab = null }
+    }
 
     /** Copies a Discover game into your backlog and opens it so you can pick the device. */
     val addFromDiscover: (DiscoverGame) -> Unit = { found ->
@@ -160,6 +165,7 @@ fun BacklogApp(vm: BacklogViewModel) {
                         discoverNav, discoverSaved, toast = { vm.toast = it }, onAddToBacklog = addFromDiscover,
                         bq = vm, onOpenWish = { wishOpen = it },
                     )
+                    Tab.FREE -> FreeGamesScreen(vm)
                     Tab.UPCOMING -> ReleasesScreen(vm, upcoming = true)
                     Tab.RELEASED -> ReleasesScreen(vm, upcoming = false)
                     Tab.EMULATORS -> EmulatorsScreen(vm)

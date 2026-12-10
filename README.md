@@ -16,6 +16,7 @@ The app downloads `backlog-data.json` from this repo (the root of the `main` bra
 - **Spin**: three ways to let chance decide. *What next* spins a device and then a game from your backlog (the two-for-two rule still applies). *Something new* picks a game you don't own, from your wishlist or the Discover catalogues saved on your phone. *Where from* spins a source first (your devices, your wishlist and every Discover source), then a game from it.
 - **Games**: your library as cover tiles or a list.
 - **Discover**: homebrew and free-game catalogues (see below).
+- **Free**: games the stores are giving away to keep right now, and Epic's next ones (see below).
 - **Profile**: stats and the trophy room.
 - **Setup**: a grid of tiles; tap one to open that part.
 
@@ -40,6 +41,12 @@ In **Games → Wishlist**, **Import CSV** adds games from CSV files such as Moby
 - **Lists split over pages**: when the page links to numbered pages (`/page/2/`, `?page=2`, or offsets such as `?start=40`), the sheet shows **This list has more pages**, with the address pattern it found and From / To page boxes (To defaults to the highest page linked; leave it empty to keep going until the pages run out, up to 500). Pages are read one after another with a short pause, the highest known page grows as later pages link further on, and reading stops at a page with no new games. **Stop** keeps what's been read so far.
 - Games that have no picture on the list can have one fetched from their own page straight after adding (ticked by default), the same way Fetch pictures works for CSV imports.
 - You choose the platform or list name the games are filed under. Adding to a name that already exists adds to that list.
+
+## Free games
+
+The **Free** tab lists games you can claim to keep for a limited time, from the Epic Games Store's own giveaway list and GamerPower's tracker (gamerpower.com): Epic, Steam, GOG, Prime Gaming, itch.io, Ubisoft Connect, EA, Battle.net, IndieGala, Google Play, the App Store, PlayStation, Xbox, Switch and DRM-free giveaways. Each shows its cover, store, usual price and when the offer ends; Epic's next free games are listed under **Coming next** with the day they start. Filter by store with the chips.
+
+**GET** opens the store's page so you can claim it there (BacklogQuest never signs in to a store or clicks anything for you). **✓ CLAIMED** marks it and adds it to your backlog with its cover and platform. **HIDE** drops one you don't want; **Show claimed** brings them back, and **UNDO** clears the mark. Turn on **Tell me about new free games** for a notification when a store starts giving a game away (checked every six hours; Android 13 and later ask for permission to notify).
 
 ## Upcoming and New
 
