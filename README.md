@@ -56,6 +56,17 @@ Two tabs of their own: **Upcoming** lists games coming out in the next 30 days, 
 
 The data comes from IGDB (the database most game-tracking apps use) through a free Twitch developer app: add its client ID and secret in **Setup → Releases**. They stay on the phone; the access token they buy is renewed by itself.
 
+## Ports
+
+The **Ports** tab is one list of every game decompilation, static recompilation, source port and engine remake, taken from [Awesome Decomp Games](https://submitgame.github.io/awesome-decomp-games/) (over 3,000 projects, CC0, rebuilt by its maintainers every day). The app downloads the list (about 5 MB) once a day when you open the tab, or with **Refresh**, and keeps it on the phone.
+
+- Posts from **r/AndroidNativePorts** and **r/decomps** are added too, but only ones that link to a GitHub project. A post about a project already on the list adds a **REDDIT POST** link and an r/… badge to it; any other project gets its own entry, named after the post, with its platform and type guessed from the post's title and flair. Reddit has shut its data links to apps, so the app reads the subreddits' pages the way a browser shows them, in its invisible browser, signed in as you (**Sign in to Reddit** appears if it isn't). It reads 20 posts at a time: each refresh reads the newest posts back to the ones already saved, and **Load 20 more from Reddit** (in the On Reddit view) reads the next 20 older posts from each subreddit. A post that doesn't link to GitHub has its page opened, and counts if its text or its poster's comments link to a project. The app keeps every post it has seen. If Reddit refuses the app, **Sign in to Reddit** (shown with the message) fixes it.
+- Projects found only on Reddit are looked up on GitHub, 15 per refresh (GitHub allows 60 lookups an hour): ones GitHub says don't exist are dropped, and the rest get their stars, last update and latest release. Each is looked up again after a week.
+- Search, and filter by view (All, Watching, New this week, Android, Play in browser, On Reddit), type and platform; sort by best score, stars, last update, newest release or name.
+- **☆ Watch** a project and it's marked **NEW RELEASE** (and listed first) when it puts out a release you haven't seen. Opening the project or its downloads counts as seeing it.
+- Projects that joined the list in the last 7 days are marked **NEW** (nothing is marked the first time the list is downloaded).
+- **ANDROID** marks projects that mention Android or an APK, so they probably run on the phone. **AI** marks ones the list's sources flag as mostly made with AI; you can hide them. Inactive projects (no commits for two years) are hidden unless you untick that.
+
 ## Starting games and home-screen icons
 
 On a game, **How to start it** chooses the emulator (with the game's file or ID) or an Android app. **▶ Play** starts it and tracks play time; **Home icon** pins a tile with the game's cover to your home screen that does the same.
