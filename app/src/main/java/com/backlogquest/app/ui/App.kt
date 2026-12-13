@@ -61,6 +61,7 @@ enum class Tab(val icon: String, val label: String) {
     NOW("▶", "NOW"),
     SPIN("◔", "SPIN"),
     GAMES("≡", "GAMES"),
+    ALL("☷", "ALL GAMES"),
     DISCOVER("◎", "DISCOVER"),
     FREE("◈", "FREE"),
     UPCOMING("◷", "UPCOMING"),
@@ -162,6 +163,7 @@ fun BacklogApp(vm: BacklogViewModel) {
                         onEditHistory = { editing = EditTarget.History(it) },
                         onOpenWish = { wishOpen = it },
                     )
+                    Tab.ALL -> CatalogueScreen(vm)
                     Tab.DISCOVER -> DiscoverScreen(
                         discoverNav, discoverSaved, toast = { vm.toast = it }, onAddToBacklog = addFromDiscover,
                         bq = vm, onOpenWish = { wishOpen = it },
