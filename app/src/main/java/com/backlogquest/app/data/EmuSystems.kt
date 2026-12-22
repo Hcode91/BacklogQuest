@@ -202,8 +202,8 @@ object EmuSystems {
         ),
         Info("pockettrophy", listOf("PocketTrophy"), listOf("com.hcode91.pockettrophy"), "Sony PlayStation 3", listOf("ARMSX3 with custom trophies.")),
         Info(
-            "pocketpager", listOf("PocketPager"), listOf("com.hcode91.pocketpager"), "RIM two-way pagers and the BlackBerry Bold 9000",
-            listOf("RIM 850, 857, 950 and 957 pagers (hardware emulation)", "BlackBerry Bold 9000 with OS 5.0 (RIM's Java OS on its own VM)"),
+            "pocketpager", listOf("PocketPager"), listOf("com.hcode91.pocketpager"), "RIM two-way pagers and the BlackBerry Bold 9000 and 9900",
+            listOf("RIM 850, 857, 950 and 957 pagers (hardware emulation)", "BlackBerry Bold 9000 with OS 5.0 (RIM's Java OS on its own VM)", "BlackBerry Bold 9900 with OS 7.1 (touchscreen, OpenGL ES drawn in software)"),
         ),
         Info(
             "pocketkiln", listOf("PocketKiln"), listOf("com.hcode91.pocketkiln"), "PC and iPhone games recompiled to native Android",

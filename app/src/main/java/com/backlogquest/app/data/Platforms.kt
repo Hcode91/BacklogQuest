@@ -382,6 +382,7 @@ object Platforms {
             "RIM 950" to listOf("PocketPager"),
             "RIM 957" to listOf("PocketPager"),
             "BlackBerry Bold 9000 (OS 5)" to listOf("PocketPager"),
+            "BlackBerry Bold 9900 (OS 7)" to listOf("PocketPager"),
         ),
         group(
             "Handhelds",
