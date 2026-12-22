@@ -19,6 +19,7 @@
 
     <!-- largeHeap: your wishlist and imported lists can run to hundreds of thousands of games. -->
     <application
+        android:name=".BacklogApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:largeHeap="true"

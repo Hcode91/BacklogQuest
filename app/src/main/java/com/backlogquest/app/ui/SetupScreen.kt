@@ -43,7 +43,7 @@ import com.backlogquest.app.data.fmtDate
 import com.backlogquest.app.data.newId
 
 private val SETUP_TILES = listOf(
-    Triple("data", "YOUR DATA", "Where your history, wishlist and catalog come from"),
+    Triple("data", "YOUR DATA", "Sync, and back up everything or move it to a new phone"),
     Triple("file", "GAMES FROM THE FILE", "Replace your games with the ones in the data file"),
     Triple("count", "EXTRA COUNT", "Completions missing from your history"),
     Triple("autofill", "AUTO-FILL", "Box art, genre and length for new games"),
@@ -148,6 +148,8 @@ fun SetupScreen(vm: BacklogViewModel) {
                 if (info.isNotBlank()) Hint(info.trim())
             }
         }
+
+        if (open == "data") item { BackupPanel(vm) }
 
         if (open == "file") item {
             Panel {
@@ -584,5 +586,52 @@ private fun DeviceRow(vm: BacklogViewModel, d: Device) {
         PixelButton("✕", enabled = !inUse && vm.state.devices.size > 1) {
             vm.update { st -> st.copy(devices = st.devices.filter { it.id != d.id }) }
         }
+    }
+}
+
+/** Export everything to one file, and bring it back here or on another phone. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackupPanel(vm: BacklogViewModel) {
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> if (uri != null) vm.exportBackup(uri) }
+    // Any type: file managers don't all agree on what a .zip is.
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) vm.checkBackup(uri) }
+    val ready = vm.loaded && !vm.backupBusy
+    val found = vm.backupFound
+    Panel {
+        SectionTitle("BACKUP")
+        Hint(
+            "Saves everything to one file: your games, wishlist, covers, devices, settings and store keys. " +
+                "To move phones, export here, copy the file over, then import it in Backlog Quest there.",
+        )
+        if (found == null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PixelButton("EXPORT EVERYTHING", kind = BtnKind.B, enabled = ready) {
+                    save.launch(com.backlogquest.app.data.AppBackup.fileName())
+                }
+                PixelButton("IMPORT BACKUP", enabled = ready) { pick.launch(arrayOf("*/*")) }
+                if (vm.hasImportUndo) PixelButton("UNDO LAST IMPORT", enabled = ready) { vm.checkBackup(null) }
+            }
+        } else {
+            Text(
+                "Backup from ${fmtDate(found.made.take(10))} with ${"%,d".format(found.games)} games. " +
+                    "Replace the ${"%,d".format(vm.state.games.size)} games and all the settings on this phone?",
+                color = BQ.Ink, fontSize = 14.sp,
+            )
+            Hint("A copy of what's here now is kept, so you can undo this. The app restarts.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PixelButton("CONFIRM IMPORT", kind = BtnKind.A, enabled = ready) { vm.importBackup() }
+                PixelButton("CANCEL", enabled = ready) { vm.cancelBackup() }
+            }
+        }
+        if (vm.backupMessage.isNotBlank()) Hint(vm.backupMessage)
+        Hint(
+            "The file holds your store keys as plain text, so don't share it. Store sign-ins and Android permissions " +
+                "don't move, and games that open a file on the phone may need that file picked again.",
+        )
     }
 }

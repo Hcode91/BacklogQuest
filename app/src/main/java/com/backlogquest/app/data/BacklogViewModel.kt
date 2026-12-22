@@ -934,6 +934,17 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             ref = withContext(Dispatchers.Default) { RefData(file0.history, WishImport.wishItems(lists) + file0.wishlist, file0.exportedAt) }
             lastCrash = withContext(Dispatchers.IO) { CrashLog.read(dir) }
             loaded = true
+            hasImportUndo = withContext(Dispatchers.IO) { AppBackup.hasPrevious(getApplication()) }
+            when (AppBackup.restored) {
+                true -> {
+                    // Android's timers don't come with a backup, so start the free-games check again if it was on.
+                    val notify = withContext(Dispatchers.IO) { FreeGames.load(dir).notify }
+                    FreeGames.schedule(getApplication(), notify)
+                    showToast("BACKUP IMPORTED\n${state.games.size} games")
+                }
+                false -> showToast("THE BACKUP DIDN'T GO IN\nClose the app and open it to try again")
+                null -> Unit
+            }
             pendingPlay?.let { pendingPlay = null; play(it) }
             // Once a day, quietly bring the account-wide achievement count up to date.
             if (state.achTotalsAt != today()) refreshAchievementTotals(quiet = true)
@@ -1020,6 +1031,73 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 syncing = false
             }
+        }
+    }
+
+    // ---------------- Backup ----------------
+
+    var backupBusy by mutableStateOf(false)
+        private set
+    var backupMessage by mutableStateOf("")
+        private set
+    /** A backup that's been checked and is waiting for your yes. */
+    var backupFound by mutableStateOf<Backup.Info?>(null)
+        private set
+    /** Whether what was here before the last import can be brought back. */
+    var hasImportUndo by mutableStateOf(false)
+        private set
+
+    private fun backupJob(doing: String, failed: String, work: suspend () -> String) {
+        // Until your games have loaded, a backup would be saved without them.
+        if (backupBusy || !loaded) return
+        backupBusy = true
+        backupMessage = doing
+        viewModelScope.launch {
+            backupMessage = try {
+                withContext(Dispatchers.IO) { work() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Backup.BackupError) {
+                e.message ?: failed
+            } catch (e: Exception) {
+                failed
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+
+    /** Saves everything to the file you picked. */
+    fun exportBackup(target: Uri) = backupJob("Saving your backup…", "Couldn't save the backup. Check there's enough space.") {
+        saveLock.withLock {
+            Store.saveState(dir, state)
+            AppBackup.export(getApplication(), state.games.size, target)
+        }
+        "Backup saved and checked: ${state.games.size} games, with your settings and keys."
+    }
+
+    /** Checks a backup before asking you. [from] is null for what was here before the last import. */
+    fun checkBackup(from: Uri?) = backupJob("Checking the backup…", "Couldn't read that backup. Check there's enough space.") {
+        backupFound = null
+        backupFound = AppBackup.check(getApplication(), from)
+        ""
+    }
+
+    fun cancelBackup() {
+        backupFound = null
+        viewModelScope.launch(Dispatchers.IO) { AppBackup.cancel(getApplication()) }
+    }
+
+    /** Replaces everything with the checked backup. The app closes and opens again to do it. */
+    fun importBackup() {
+        if (backupFound == null) return
+        backupJob("Importing. The app will restart…", "Couldn't import the backup. Nothing was changed.") {
+            saveLock.withLock {
+                Store.saveState(dir, state)
+                AppBackup.commit(getApplication(), state.games.size)
+                AppBackup.restart(getApplication())
+            }
+            ""
         }
     }
 

@@ -10,6 +10,15 @@ The app downloads `backlog-data.json` from this repo (the root of the `main` bra
 - After that, your games list lives on your phone. Tap **Setup → Sync now** to refresh history, wishlist and catalog whenever the file changes.
 - Updating `backlog-data.json` doesn't start a new app build.
 
+## Backup and moving phones
+
+**Setup → Your data → Backup** saves everything the app keeps to one .zip, and brings it back here or on another phone: games, wishlist and imported lists, covers and screenshots you added, devices, platforms, emulators, settings, store keys and Discover's saved games.
+
+- **Export everything** asks where to save the file, then reads it back to check it.
+- **Import backup** checks the file first and shows how many games it has. If you confirm, the app keeps a copy of what's there (**Undo last import** brings it back), then restarts with the backup in place.
+- The file holds your store keys as plain text: don't share it.
+- Not included: store sign-ins, Android permissions (usage access, notifications, the screenshot service) and automatic screenshots, which are in Pictures/BacklogQuest. Games that open a file on the phone may need that file picked again.
+
 ## The tabs
 
 - **Now**: only the games you're playing, each with the hours you've put in so far, its achievements, and Resume / Beaten it buttons.
