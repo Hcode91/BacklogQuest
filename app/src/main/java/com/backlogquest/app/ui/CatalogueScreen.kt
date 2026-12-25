@@ -121,7 +121,7 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                 Hint(
                     "Every game for a platform, from MAME" + (index?.first?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
                         ": arcade boards like NAOMI, and the cartridges, discs and tapes of consoles, computers and " +
-                        "PocketPlug machines. Tap a game to look it up.",
+                        "PocketPlug machines; the \"x in 1\" units list the games in their own menus. Tap a game to look it up.",
                 )
                 if (choice == null) {
                     Panel {

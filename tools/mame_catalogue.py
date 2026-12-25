@@ -9,7 +9,8 @@ Where the games come from:
   drivers, as games under each board's BIOS set.
 - Consoles, computers and PocketPlug machines with cartridges, discs or tapes: MAME's software
   lists (hash/*.xml). For a PocketPlug machine the lists are the ones its MAME driver uses.
-- A PocketPlug machine with no software list has its games built in: it gets none here.
+- A PocketPlug machine with no software list has its games built in: tools/built_in_games.py adds those (the "x in 1"
+  machines), from the lists in tools/built_in_games.json.
 
 Output, gzipped text (named .dat: the Android build unpacks assets ending in .gz): a first line of JSON {"mame": date, "platforms": {name: {"from": text,
 "count": n}}}, then one line per platform: its name, a tab, and a JSON array of games, each
@@ -285,11 +286,10 @@ try:
 except OSError:
     date = ''
 os.makedirs(os.path.dirname(out), exist_ok=True)
-with gzip.open(out, 'wt', encoding='utf-8') as f:
-    head = {k: {'from': v['from'], 'count': len(v['games'])} for k, v in sorted(result.items())}
-    f.write(json.dumps({'mame': date, 'platforms': head}, ensure_ascii=False, separators=(',', ':')) + '\n')
-    for k, v in sorted(result.items()):
-        f.write(k + '\t' + json.dumps(v['games'], ensure_ascii=False, separators=(',', ':')) + '\n')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import built_in_games
+built_in_games.merge(result, built_in_games.load_lists())   # the "x in 1" machines
+built_in_games.write(out, date, result)
 for k in sorted(result):
     print(f'{len(result[k]["games"]):6d}  {k}')
 print(len(result), 'platforms,', sum(len(v['games']) for v in result.values()), 'games,', os.path.getsize(out), 'bytes')

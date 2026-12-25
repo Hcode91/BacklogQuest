@@ -28,6 +28,20 @@ class CatalogueTest {
         assertEquals(naomi.size, all["Sega NAOMI"]!!.size)
     }
 
+    @Test fun gamesBuiltIntoMachines() {
+        val all = Catalogue.readAll(asset.inputStream())
+        val line = BufferedReader(InputStreamReader(GZIPInputStream(asset.inputStream()))).use { it.readLine() }
+        val built = Catalogue.parseIndex(line).second.values.filter { it.from == "the machine's own menu" }
+        assertTrue(built.size > 30)
+        for (i in built) {
+            assertTrue(i.platform, i.platform in Platforms.defaultNames)
+            val games = all[i.platform]!!
+            assertTrue(i.platform, games.isNotEmpty() && games.all { it.set.isNotBlank() && it.title.isNotBlank() })
+            assertEquals(i.platform, games.size, games.map { it.set }.toSet().size)
+        }
+        assertTrue(all["BaoBaoLong 339 in 1"]!!.any { it.title == "Devil World" })
+    }
+
     @Test fun plainTitles() {
         assertEquals("Spider-Man", Catalogue.plainTitle("Spider-Man (USA)"))
         assertEquals("Beach Spikers", Catalogue.plainTitle("Beach Spikers (GDS-0014)"))
