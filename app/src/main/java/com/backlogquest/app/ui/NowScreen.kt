@@ -65,6 +65,10 @@ fun NowScreen(
     val onPlatform = remember(playing, matcher, s.devices) {
         playing.mapNotNull { g -> matcher.of(g, s)?.let { it to g } }.groupBy({ it.first }, { it.second })
     }
+    // Not the clocks, calculators and terminals with no games to play, unless you've put one on it.
+    val platforms = remember(s.platforms, onPlatform) {
+        s.platforms.filter { it !in Platforms.withoutGames || it in onPlatform }
+    }
     var show by rememberSaveable { mutableStateOf("all") }
     var search by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
@@ -123,9 +127,9 @@ fun NowScreen(
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("EVERY PLATFORM", Modifier.weight(1f))
-                    Hint("${onPlatform.size} of ${s.platforms.size} on the go")
+                    Hint("${onPlatform.size} of ${platforms.size} on the go")
                 }
-                Hint("One entry for each of your platforms (Setup → Platforms). Add a game from your backlog or wishlist to any that's empty.")
+                Hint("One entry for each of your platforms with games to play (Setup → Platforms has them all). Add a game from your backlog or wishlist to any that's empty.")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("all" to "All", "empty" to "Empty", "playing" to "Playing").forEach { (k, label) ->
                         TabChip(label, show == k) { show = k }
@@ -138,7 +142,7 @@ fun NowScreen(
                 )
             }
         }
-        val shown = s.platforms.filter { p ->
+        val shown = platforms.filter { p ->
             (search.isBlank() || p.contains(search.trim(), ignoreCase = true)) && when (show) {
                 "empty" -> p !in onPlatform
                 "playing" -> p in onPlatform

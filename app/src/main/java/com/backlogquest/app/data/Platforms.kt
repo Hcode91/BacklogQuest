@@ -673,6 +673,18 @@ object Platforms {
 
     fun info(name: String): Platform? = byName[name.trim().lowercase()]
 
+    /**
+     * Machines with no games of their own to play: clocks, a door chime, calculators, terminals, trainer
+     * boards and business computers. Left out of the Now tab's platform list unless you've put a game on one.
+     */
+    val withoutGames: Set<String> = setOf(
+        "4004 Nixie Clock", "Chromatronics Chroma-Chime", "Busicom 141-PF", "Bassmate Computer", "Milton Bradley Big Trak",
+        "AT&T Blit", "BBN BitGraph rev A", "BBN BitGraph rev B", "BT Merlin M2105", "BOB-85",
+        "Digital Research Big Board", "Digital Research Big Board (5.25in drives)", "Big Board II", "Scomar MK-82",
+        "Moj mikro Slovenija", "Xerox 820", "Acorn System 1", "Rockwell AIM 65", "Altair 8800",
+        "TM 990/189 University Board", "AT&T UNIX PC (3B1)", "NGEN CP-001 Workstation",
+    )
+
     /** The group a platform belongs to; your own additions go under "Your own". */
     fun familyOf(name: String): String = info(name)?.family ?: "Your own"
 

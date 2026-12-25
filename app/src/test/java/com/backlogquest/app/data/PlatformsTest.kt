@@ -12,6 +12,10 @@ class PlatformsTest {
         assertEquals(names.size, names.toSet().size)
     }
 
+    @Test fun machinesWithoutGamesAreRealNames() {
+        Platforms.withoutGames.forEach { assertTrue(it, it in Platforms.defaultNames) }
+    }
+
     @Test fun includesTheAskedForOnes() {
         listOf("Legacy Android", "Windows Phone", "iOS", "Nokia N-Gage", "PlayStation 2", "Emerson Arcadia 2001", "DOS PC", "Apple II")
             .forEach { assertTrue(it, it in Platforms.defaultNames) }
