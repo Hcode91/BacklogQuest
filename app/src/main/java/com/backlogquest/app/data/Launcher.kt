@@ -418,7 +418,7 @@ object Launcher {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(i, 0)
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .filter { it.first != ctx.packageName }
+            .filter { it.first != ctx.packageName && !it.first.startsWith(GameTile.PACKAGE_PREFIX) }
             .distinctBy { it.first }
             .sortedBy { it.second.lowercase() }
     }

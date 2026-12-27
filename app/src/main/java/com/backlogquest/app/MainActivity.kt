@@ -67,6 +67,11 @@ class MainActivity : ComponentActivity() {
         vm.syncPocketPlug()
     }
 
+    override fun onPause() {
+        super.onPause()
+        vm.updateIconMenu()
+    }
+
     /** A notification asked for a tab (Free games). */
     private fun handleTab(intent: Intent?) {
         val tab = intent?.getStringExtra(EXTRA_TAB) ?: return

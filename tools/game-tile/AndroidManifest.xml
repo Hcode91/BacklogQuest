@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backlog Quest swaps the BQ_TILE_ texts and the package name for each game's own (see GameTile.kt). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.hcode91.bqtile.template"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/tile"
+        android:label="BQ_TILE_LABEL">
+        <activity
+            android:name="com.hcode91.bqtile.TileActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <meta-data android:name="game" android:value="BQ_TILE_GAME" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

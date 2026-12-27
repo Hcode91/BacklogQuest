@@ -129,6 +129,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             val pkg = Launcher.start(getApplication(), l)
             // Screenshots while you play (Setup → Screenshots), named after this game.
             Capture.begin(getApplication(), pkg, g.title)
+            Shortcuts.played(getApplication(), gameId)
+            updateIconMenu()
             sessionPrefs.edit()
                 .putString("game", gameId).putString("pkg", pkg).putLong("start", System.currentTimeMillis())
                 .apply()
@@ -913,6 +915,37 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Keeps the games in the hold-down menu of the app's icon up to date. */
+    fun updateIconMenu() {
+        if (!loaded) return
+        val games = state.games
+        viewModelScope.launch { Shortcuts.updateMenu(getApplication(), games) }
+    }
+
+    private var tileBusy = false
+
+    /** Makes a tiny app for the game so it shows on the app screen; Android asks before installing it. */
+    fun addAppTile(gameId: String) {
+        val g = state.games.firstOrNull { it.id == gameId } ?: return
+        val app = getApplication<Application>()
+        if (!EmuUpdates.canInstall(app)) {
+            showToast("Allow Backlog Quest to install apps, then tap APP ICON again")
+            EmuUpdates.allowInstalls(app)
+            return
+        }
+        if (tileBusy) return
+        tileBusy = true
+        viewModelScope.launch {
+            try {
+                EmuUpdates.install(app, GameTile.build(app, g))
+            } catch (e: Exception) {
+                showToast("Couldn't make the app icon")
+            } finally {
+                tileBusy = false
+            }
+        }
+    }
+
     init {
         viewModelScope.launch {
             val (saved, file) = withContext(Dispatchers.IO) {
@@ -934,6 +967,7 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             ref = withContext(Dispatchers.Default) { RefData(file0.history, WishImport.wishItems(lists) + file0.wishlist, file0.exportedAt) }
             lastCrash = withContext(Dispatchers.IO) { CrashLog.read(dir) }
             loaded = true
+            updateIconMenu()
             pendingPlay?.let { pendingPlay = null; play(it) }
             // Once a day, quietly bring the account-wide achievement count up to date.
             if (state.achTotalsAt != today()) refreshAchievementTotals(quiet = true)

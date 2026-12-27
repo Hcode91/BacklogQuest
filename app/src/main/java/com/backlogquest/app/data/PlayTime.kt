@@ -95,23 +95,64 @@ object Shortcuts {
     /** Asks the home screen to add an icon for the game. Returns false if it can't. */
     suspend fun pin(ctx: Context, g: Game): Boolean {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) return false
-        val icon = coverIcon(ctx, g.cover) ?: IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)
+        return ShortcutManagerCompat.requestPinShortcut(ctx, shortcut(ctx, g), null)
+    }
+
+    /** Hold down the app's icon: the games you played last, then others you're playing. */
+    private const val MENU_GAMES = 4
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("icon_menu", 0)
+
+    fun played(ctx: Context, gameId: String) {
+        val recent = listOf(gameId) + recent(ctx).filter { it != gameId }
+        prefs(ctx).edit().putString("recent", JSONArray(recent.take(20)).toString()).apply()
+    }
+
+    private fun recent(ctx: Context): List<String> = try {
+        val a = JSONArray(prefs(ctx).getString("recent", "[]"))
+        (0 until a.length()).map { a.getString(it) }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** Which games the menu shows, best first. Only ones that can be started from here. */
+    fun menuGames(games: List<Game>, recent: List<String>): List<Game> {
+        val ready = games.filter { it.launch != null }
+        val played = recent.mapNotNull { id -> ready.firstOrNull { it.id == id } }
+        return (played + ready.filter { it.status == "playing" }).distinctBy { it.id }.take(MENU_GAMES)
+    }
+
+    /** Refreshes that menu if its games, names or covers have changed. */
+    suspend fun updateMenu(ctx: Context, games: List<Game>) {
+        try {
+            val show = menuGames(games, recent(ctx))
+            val now = show.joinToString("\n") { "${it.id}|${it.title}|${it.cover}" }
+            if (prefs(ctx).getString("shown", "") == now) return
+            val items = show.mapIndexed { n, g -> shortcut(ctx, g, n) }
+            if (ShortcutManagerCompat.setDynamicShortcuts(ctx, items)) prefs(ctx).edit().putString("shown", now).apply()
+        } catch (e: Exception) {
+            // The menu is an extra; never let it get in the way of a game.
+        }
+    }
+
+    private suspend fun shortcut(ctx: Context, g: Game, rank: Int = 0): ShortcutInfoCompat {
+        val icon = coverBitmap(ctx, g.cover)?.let { IconCompat.createWithBitmap(square(it)) }
+            ?: IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)
         val intent = Intent(ctx, MainActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .putExtra(EXTRA_GAME, g.id)
-        val info = ShortcutInfoCompat.Builder(ctx, "game_${g.id}")
+        return ShortcutInfoCompat.Builder(ctx, "game_${g.id}")
             .setShortLabel(g.title.take(24))
             .setLongLabel(g.title.take(60))
             .setIcon(icon)
             .setIntent(intent)
+            .setRank(rank)
             .build()
-        return ShortcutManagerCompat.requestPinShortcut(ctx, info, null)
     }
 
-    /** The game's cover as a square icon (local file or web address). */
-    private suspend fun coverIcon(ctx: Context, cover: String): IconCompat? {
+    /** The game's cover picture (local file or web address), or null. */
+    suspend fun coverBitmap(ctx: Context, cover: String): Bitmap? {
         if (cover.isBlank()) return null
-        val bmp: Bitmap? = try {
+        return try {
             if (cover.startsWith("/")) {
                 withContext(Dispatchers.IO) { BitmapFactory.decodeFile(File(cover).absolutePath) }
             } else {
@@ -123,7 +164,6 @@ object Shortcuts {
         } catch (e: Exception) {
             null
         }
-        return bmp?.let { IconCompat.createWithBitmap(square(it)) }
     }
 
     private fun square(src: Bitmap): Bitmap {

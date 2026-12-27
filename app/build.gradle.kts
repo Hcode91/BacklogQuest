@@ -69,6 +69,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Background checks for release reminders.
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // Signs the small apps that put games on the app screen.
+    implementation("com.android.tools.build:apksig:8.7.3")
     implementation("com.google.code.gson:gson:2.13.2")
     implementation("org.jsoup:jsoup:1.21.2")
     implementation("androidx.room:room-runtime:2.6.1")

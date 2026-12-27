@@ -429,8 +429,10 @@ fun EditSheet(vm: BacklogViewModel, target: EditTarget, onDismiss: () -> Unit) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PixelButton("▶ PLAY", kind = BtnKind.A) { save()?.let { id -> vm.play(id) } }
                         PixelButton("HOME ICON", kind = BtnKind.B) { save()?.let { id -> vm.addHomeIcon(id) } }
+                        PixelButton("APP ICON", kind = BtnKind.B) { save()?.let { id -> vm.addAppTile(id) } }
                         PixelButton("CHANGE") { settingUpLaunch = true }
                     }
+                    Hint("Home icon puts it on your home screen. App icon puts it on the app screen as its own small app; uninstall that to remove it.")
                 }
                 if (status != "beaten" && start.hours > 0) Hint("Played so far: ${fmtNum(start.hours)}h")
             }

@@ -69,7 +69,7 @@ The **Ports** tab is one list of every game decompilation, static recompilation,
 
 ## Starting games and home-screen icons
 
-On a game, **How to start it** chooses the emulator (with the game's file or ID) or an Android app. **▶ Play** starts it and tracks play time; **Home icon** pins a tile with the game's cover to your home screen that does the same.
+On a game, **How to start it** chooses the emulator (with the game's file or ID) or an Android app. **▶ Play** starts it and tracks play time; **Home icon** pins a tile with the game's cover to your home screen that does the same. **App icon** puts the game on the app screen too: Android only lists installed apps there, so Backlog Quest makes a tiny app with the game's name and cover and Android asks you to install it (uninstall it to remove the game; add it again to update its name or cover). Hold down Backlog Quest's own icon for the games you played last.
 
 Emulators that are given the game, so the tile goes straight into it: RetroArch, Eden, yuzu, Kenji-NX, PPSSPP, Dolphin, DuckStation, NetherSX2, M64Plus FZ, Azahar, melonDS, Flycast, Cemu, EKA2L1, XenDroid, J2ME Loader and DroidArcadia (by file); Vita3K, ARMSX3, PocketTrophy and BachataS4 (by title ID); GameNative / PocketRig (by Steam app ID, or `GOG:id` / `EPIC:id`).
 
