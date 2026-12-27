@@ -27,7 +27,8 @@ object Achievements {
 
     /** The PocketPlug machine a game is on (from its platform or device), or null. */
     fun pocketPlugSet(g: Game, deviceName: String): String? =
-        Platforms.pocketPlugSets[g.platform] ?: Platforms.pocketPlugSets[deviceName]
+        // DS and DSi games have RetroAchievements, in PocketPlug too
+        (Platforms.pocketPlugSets[g.platform] ?: Platforms.pocketPlugSets[deviceName])?.takeIf { it != "nds" && it != "dsi" }
 
     /** XP of a PocketPlug achievement (kept in the trophy's kind as "25 XP"). */
     fun ppXp(t: Trophy): Int = t.kind.removeSuffix(" XP").toIntOrNull() ?: 0
