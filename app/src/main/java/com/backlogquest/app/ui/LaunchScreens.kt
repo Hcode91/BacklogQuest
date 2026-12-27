@@ -47,6 +47,7 @@ import com.backlogquest.app.data.EmuInput
 import com.backlogquest.app.data.Emulators
 import com.backlogquest.app.data.Launch
 import com.backlogquest.app.data.Launcher
+import com.backlogquest.app.data.RetroArchFiles
 import com.backlogquest.app.data.EmuSystems
 import com.backlogquest.app.data.fmtNum
 import com.backlogquest.app.data.GeForceNow
@@ -174,6 +175,21 @@ fun LaunchSetupDialog(
         }
     }
 
+    // The Play Store RetroArch can only open games from folders it has been allowed into.
+    var folderPicks by remember { mutableStateOf(0) }
+    val needsFolder = remember(emu, uri, folderPicks) {
+        emu == "retroarch" && uri.isNotBlank() && RetroArchFiles.needsFolder(ctx, Uri.parse(uri))
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked ->
+        if (picked != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) {
+            }
+            folderPicks++
+        }
+    }
+
     fun doSave() {
         onSave(
             if (mode == "app") Launch(mode = "app", pkg = pkg)
@@ -242,6 +258,14 @@ fun LaunchSetupDialog(
                                 filePicker.launch(arrayOf("*/*"))
                             }
                             Hint("Pick the game's ROM, ISO or other file from your phone's storage or SD card.")
+                            if (needsFolder) {
+                                PixelButton("ALLOW GAME FOLDER", kind = BtnKind.B) { folderPicker.launch(null) }
+                                Hint(
+                                    if (folderPicks == 0) "Your RetroArch can't open files directly. Pick the folder this game is in, " +
+                                        "the same one you added in RetroArch. You only do this once per folder."
+                                    else "This game isn't in that folder. Pick the folder the game is in.",
+                                )
+                            }
                             if (chosen.key == "retroarch") {
                                 OutlinedTextField(
                                     value = core, onValueChange = { core = it.trim() },

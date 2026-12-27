@@ -60,9 +60,9 @@ object Emulators {
                 "com.retroarch.ra32/com.retroarch.browser.retroactivity.RetroActivityFuture",
             ),
             EmuInput.FILE, listOf("nes", "snes", "gb", "gbc", "gba", "genesis", "mega drive", "master system", "ps1", "arcade", "pc engine"),
-        ) { i, l, uri ->
+        ) { i, l, _ ->
+            // The game itself is added by RetroArchFiles.fill.
             val pkg = i.component?.packageName.orEmpty()
-            i.putExtra("ROM", uri?.let { filePath(it) } ?: l.uri)
             i.putExtra("LIBRETRO", "/data/data/$pkg/cores/${l.core.ifBlank { "snes9x" }}_libretro_android.so")
             i.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg")
         },
@@ -378,6 +378,7 @@ object Launcher {
 
         val intent = Intent().apply { component = cn }
         emu.build(intent, l, uri)
+        if (emu.key == "retroarch" && uri != null) RetroArchFiles.fill(ctx, intent, cn.packageName, uri)
         // GeForce NOW takes a new game while it's open, so it isn't restarted (that would end a stream).
         if (emu.key == "geforcenow") intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         else intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
