@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -171,6 +174,18 @@ fun LaunchSetupDialog(
         }
     }
 
+    fun doSave() {
+        onSave(
+            if (mode == "app") Launch(mode = "app", pkg = pkg)
+            else Launch(
+                mode = "emulator", emu = emu,
+                uri = if (chosen?.input == EmuInput.FILE) uri else "",
+                gameId = if (chosen?.input == EmuInput.ID) gameId else "",
+                core = if (emu == "retroarch") core else "",
+            ),
+        )
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
@@ -182,6 +197,8 @@ fun LaunchSetupDialog(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("HOW TO START IT", Modifier.weight(1f))
+                PixelButton("SAVE", kind = BtnKind.A, enabled = ready) { doSave() }
+                Spacer(Modifier.width(6.dp))
                 PixelButton("CLOSE", onClick = onDismiss)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -323,20 +340,7 @@ fun LaunchSetupDialog(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PixelButton("SAVE", kind = BtnKind.A, enabled = ready, modifier = Modifier.weight(1f)) {
-                    onSave(
-                        if (mode == "app") Launch(mode = "app", pkg = pkg)
-                        else Launch(
-                            mode = "emulator", emu = emu,
-                            uri = if (chosen?.input == EmuInput.FILE) uri else "",
-                            gameId = if (chosen?.input == EmuInput.ID) gameId else "",
-                            core = if (emu == "retroarch") core else "",
-                        ),
-                    )
-                }
-                if (current != null) PixelButton("REMOVE") { onSave(null) }
-            }
+            if (current != null) PixelButton("REMOVE", Modifier.navigationBarsPadding()) { onSave(null) }
         }
     }
 }
