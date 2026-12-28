@@ -173,6 +173,14 @@ object Emulators {
             listOf("com.bachatas4.android/.DirectLaunchActivity", "com.bachatas4.android.github/com.bachatas4.android.DirectLaunchActivity"),
             EmuInput.ID, listOf("ps4"), idHint = "PS4 title ID, e.g. CUSA00001",
         ) { i, l, _ -> i.putExtra("game_id", l.gameId.trim()) },
+        // Duskfern looks the title ID (or the title) up in its own library.
+        Emulator(
+            "duskfern", "Duskfern", listOf("com.hcode91.duskfern/.MainActivity"),
+            EmuInput.ID, listOf("ps4"), idHint = "PS4 title ID, e.g. CUSA43438",
+        ) { i, l, _ ->
+            i.action = "com.hcode91.duskfern.PLAY"
+            i.putExtra("game_id", l.gameId.trim())
+        },
         Emulator(
             "pockettrophy", "PocketTrophy", listOf("com.hcode91.pockettrophy/com.armsx2.Main"),
             EmuInput.ID, listOf("ps3"), idHint = "PS3 title ID, e.g. BLUS30443",

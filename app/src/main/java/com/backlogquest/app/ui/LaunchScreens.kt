@@ -59,7 +59,7 @@ private val NAMED_GAMES = setOf("pocketplug", "pocketpenguin", "pocketreel", "po
 /** Your own apps that answer BacklogQuest's launch request in their latest builds. */
 private val YOUR_APPS = setOf(
     "pocketplug", "pocketchroma", "pocketpenguin", "pocketsprout", "pocketreel", "pocketcarioca",
-    "pocketouya", "pocketcentury", "swfpocket", "rpgpocket", "pocketkiln",
+    "pocketouya", "pocketcentury", "swfpocket", "rpgpocket", "pocketkiln", "duskfern",
 )
 
 /** "NetherSX2 · Kingdom Hearts.iso" */

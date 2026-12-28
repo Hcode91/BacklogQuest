@@ -169,6 +169,11 @@ object EmuSystems {
             "Sony PlayStation 4 (experimental)",
             listOf("Based on shadPS4."),
         ),
+        Info(
+            "duskfern", listOf("Duskfern"), listOf("com.hcode91.duskfern"),
+            "Sony PlayStation 4 (experimental)",
+            listOf("Based on shadPS4.", "Needs a Turnip driver on Snapdragon phones."),
+        ),
         Info("xendroid", listOf("XenDroid"), listOf("xendroid"), "Microsoft Xbox 360 (experimental)", listOf("Based on Xenia Edge.")),
         Info("j2me", listOf("J2ME Loader"), listOf("ru.playsoftware.j2meloader"), "Java (J2ME) phone games"),
         Info(

@@ -397,7 +397,7 @@ object Platforms {
             "PSP" to listOf("PPSSPP", RA),
             "PS Vita" to listOf("Vita3K"),
             "PlayStation 3" to listOf("RPCSX", "ARMSX3", "PocketTrophy"),
-            "PlayStation 4" to listOf("BachataS4"),
+            "PlayStation 4" to listOf("Duskfern", "BachataS4"),
         ),
         group(
             "Microsoft",
