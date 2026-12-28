@@ -5,11 +5,7 @@ import android.content.Intent
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -357,56 +353,48 @@ private fun ActionText(text: String, onClick: () -> Unit) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun RedditSignIn(onDone: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDone,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Column(
-            Modifier.fillMaxSize().background(BQ.Shell).systemBarsPadding().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("SIGN IN TO REDDIT", Modifier.weight(1f))
-                PixelButton("DONE", kind = BtnKind.B, onClick = onDone)
-            }
-            Hint(
-                "Sign in with your Reddit username and password (\"Continue with Google/Apple\" doesn't work inside apps), " +
-                    "then tap DONE. The app only uses it to read r/AndroidNativePorts and r/decomps.",
-            )
-            var web by remember { mutableStateOf<WebView?>(null) }
-            var oldPage by remember { mutableStateOf(true) }
-            Text(
-                if (oldPage) "Page blank or not working? Try Reddit's newer sign-in page ›" else "Back to the simple sign-in page ›",
-                Modifier.clickable {
-                    oldPage = !oldPage
-                    web?.loadUrl(if (oldPage) OLD_LOGIN else NEW_LOGIN)
-                }.padding(vertical = 4.dp),
-                color = BQ.B, fontSize = 13.sp,
-            )
-            AndroidView(
-                factory = { c ->
-                    WebView(c).apply {
-                        // White behind the page, so a page that's still loading doesn't look like a black screen.
-                        setBackgroundColor(android.graphics.Color.WHITE)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        // Reddit refuses some built-in browsers: present as the phone's Chrome.
-                        PageReader.chromeAgent(c).takeIf { it.isNotBlank() }?.let { settings.userAgentString = it }
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView, url: String?) {
-                                CookieManager.getInstance().flush()
-                            }
-                        }
-                        loadUrl(OLD_LOGIN)
-                        web = this
-                    }
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+    FullScreenSheet(onDone) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("SIGN IN TO REDDIT", Modifier.weight(1f))
+            PixelButton("DONE", kind = BtnKind.B, onClick = onDone)
         }
+        Hint(
+            "Sign in with your Reddit username and password (\"Continue with Google/Apple\" doesn't work inside apps), " +
+                "then tap DONE. The app only uses it to read r/AndroidNativePorts and r/decomps.",
+        )
+        var web by remember { mutableStateOf<WebView?>(null) }
+        var oldPage by remember { mutableStateOf(true) }
+        Text(
+            if (oldPage) "Page blank or not working? Try Reddit's newer sign-in page ›" else "Back to the simple sign-in page ›",
+            Modifier.clickable {
+                oldPage = !oldPage
+                web?.loadUrl(if (oldPage) OLD_LOGIN else NEW_LOGIN)
+            }.padding(vertical = 4.dp),
+            color = BQ.B, fontSize = 13.sp,
+        )
+        AndroidView(
+            factory = { c ->
+                WebView(c).apply {
+                    // White behind the page, so a page that's still loading doesn't look like a black screen.
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    // Reddit refuses some built-in browsers: present as the phone's Chrome.
+                    PageReader.chromeAgent(c).takeIf { it.isNotBlank() }?.let { settings.userAgentString = it }
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            CookieManager.getInstance().flush()
+                        }
+                    }
+                    loadUrl(OLD_LOGIN)
+                    web = this
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
     }
 }

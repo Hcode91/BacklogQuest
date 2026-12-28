@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
@@ -39,8 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.backlogquest.app.data.AppState
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.Game
@@ -90,74 +86,62 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> U
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(BQ.Shell)
-                .systemBarsPadding()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("IMPORT FROM ${store.label.uppercase()}", Modifier.weight(1f))
-                PixelButton("CLOSE", onClick = onDismiss)
-            }
-            when (phase) {
-                "signin" -> {
-                    Hint(
-                        "Sign in to ${store.label} below. Your password goes straight to ${store.label}; " +
-                            "the app only reads your list of games. Use email and password: " +
-                            "\"Sign in with Google/Apple\" buttons don't work inside apps.",
-                    )
-                    if (signIn.tip.isNotBlank()) Text(signIn.tip, color = BQ.B, fontSize = 13.sp)
-                    if (stuck.isNotBlank()) Text(stuck, color = BQ.CoolFg, fontSize = 13.sp)
-                    AndroidView(
-                        factory = { ctx ->
-                            signInWebView(
-                                ctx, signIn,
-                                onResult = { r -> onResult(r) },
-                                onStuck = { msg -> stuck = msg },
-                            ).also { webView = it }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PixelButton("I'VE SIGNED IN", kind = BtnKind.B) {
-                            stuck = ""
-                            // Steam: ask for the token with the sign-in cookies first.
-                            steamFromCookies(signIn, onResult = { r -> onResult(r) }) {
-                                webView?.loadUrl(signIn.retryUrl)
-                            }
+    FullScreenSheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("IMPORT FROM ${store.label.uppercase()}", Modifier.weight(1f))
+            PixelButton("CLOSE", onClick = onDismiss)
+        }
+        when (phase) {
+            "signin" -> {
+                Hint(
+                    "Sign in to ${store.label} below. Your password goes straight to ${store.label}; " +
+                        "the app only reads your list of games. Use email and password: " +
+                        "\"Sign in with Google/Apple\" buttons don't work inside apps.",
+                )
+                if (signIn.tip.isNotBlank()) Text(signIn.tip, color = BQ.B, fontSize = 13.sp)
+                if (stuck.isNotBlank()) Text(stuck, color = BQ.CoolFg, fontSize = 13.sp)
+                AndroidView(
+                    factory = { ctx ->
+                        signInWebView(
+                            ctx, signIn,
+                            onResult = { r -> onResult(r) },
+                            onStuck = { msg -> stuck = msg },
+                        ).also { webView = it }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PixelButton("I'VE SIGNED IN", kind = BtnKind.B) {
+                        stuck = ""
+                        // Steam: ask for the token with the sign-in cookies first.
+                        steamFromCookies(signIn, onResult = { r -> onResult(r) }) {
+                            webView?.loadUrl(signIn.retryUrl)
                         }
-                        Hint("Tap this if nothing happens after signing in.", Modifier.weight(1f))
                     }
+                    Hint("Tap this if nothing happens after signing in.", Modifier.weight(1f))
                 }
-                "loading" -> Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator(color = BQ.B)
-                    Spacer(Modifier.height(12.dp))
-                    Hint(progress)
-                }
-                "error" -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(error, color = BQ.CoolFg, fontSize = 15.sp)
-                    PixelButton("TRY AGAIN", kind = BtnKind.B) {
-                        gotResult = false
-                        phase = "signin"
-                    }
-                }
-                "review" -> ImportReview(vm, store, items, Modifier.weight(1f), onDone = onDismiss)
             }
+            "loading" -> Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(color = BQ.B)
+                Spacer(Modifier.height(12.dp))
+                Hint(progress)
+            }
+            "error" -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(error, color = BQ.CoolFg, fontSize = 15.sp)
+                PixelButton("TRY AGAIN", kind = BtnKind.B) {
+                    gotResult = false
+                    phase = "signin"
+                }
+            }
+            "review" -> ImportReview(vm, store, items, Modifier.weight(1f), onDone = onDismiss)
         }
     }
 }

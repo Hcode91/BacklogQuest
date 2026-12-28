@@ -5,20 +5,16 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,8 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.EmuInput
 import com.backlogquest.app.data.Emulators
@@ -204,170 +198,161 @@ fun LaunchSetupDialog(
         )
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(BQ.Shell)
-                .systemBarsPadding()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("HOW TO START IT", Modifier.weight(1f))
-                PixelButton("SAVE", kind = BtnKind.A, enabled = ready) { doSave() }
-                Spacer(Modifier.width(6.dp))
-                PixelButton("CLOSE", onClick = onDismiss)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TabChip("Emulator", mode == "emulator") { mode = "emulator" }
-                TabChip("Android app", mode == "app") { mode = "app" }
-            }
+    FullScreenSheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("HOW TO START IT", Modifier.weight(1f))
+            PixelButton("SAVE", kind = BtnKind.A, enabled = ready) { doSave() }
+            Spacer(Modifier.width(6.dp))
+            PixelButton("CLOSE", onClick = onDismiss)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TabChip("Emulator", mode == "emulator") { mode = "emulator" }
+            TabChip("Android app", mode == "app") { mode = "app" }
+        }
 
-            if (mode == "emulator") {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (emulators.isEmpty()) {
-                        Hint("None of the supported emulators are installed. Use Android app to just open an emulator instead.")
-                    } else {
-                        Text("Emulator", color = BQ.Muted, fontSize = 12.sp)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            emulators.forEach { e -> TabChip(e.label, emu == e.key) { emu = e.key } }
-                        }
-                        if (suggested != null && platform.isNotBlank()) Hint("Suggested for $platform: ${suggested.label}")
+        if (mode == "emulator") {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (emulators.isEmpty()) {
+                    Hint("None of the supported emulators are installed. Use Android app to just open an emulator instead.")
+                } else {
+                    Text("Emulator", color = BQ.Muted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        emulators.forEach { e -> TabChip(e.label, emu == e.key) { emu = e.key } }
                     }
-                    if (otherEmulators.isNotEmpty()) {
-                        Text("Other emulators on this phone", color = BQ.Muted, fontSize = 12.sp)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            otherEmulators.forEach { (p, label) ->
-                                TabChip(label, false) { mode = "app"; pkg = p }
-                            }
+                    if (suggested != null && platform.isNotBlank()) Hint("Suggested for $platform: ${suggested.label}")
+                }
+                if (otherEmulators.isNotEmpty()) {
+                    Text("Other emulators on this phone", color = BQ.Muted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        otherEmulators.forEach { (p, label) ->
+                            TabChip(label, false) { mode = "app"; pkg = p }
                         }
-                        Hint("These can't be told which game to start, so the tile opens the emulator and you pick the game there. Play time is still tracked.")
                     }
-                    when (chosen?.input) {
-                        EmuInput.FILE -> {
-                            Text("Game file", color = BQ.Muted, fontSize = 12.sp)
-                            Text(
-                                if (uri.isBlank()) "None picked yet" else fileName(ctx, Uri.parse(uri)),
-                                color = if (uri.isBlank()) BQ.Muted else BQ.Ink, fontWeight = FontWeight.Bold,
+                    Hint("These can't be told which game to start, so the tile opens the emulator and you pick the game there. Play time is still tracked.")
+                }
+                when (chosen?.input) {
+                    EmuInput.FILE -> {
+                        Text("Game file", color = BQ.Muted, fontSize = 12.sp)
+                        Text(
+                            if (uri.isBlank()) "None picked yet" else fileName(ctx, Uri.parse(uri)),
+                            color = if (uri.isBlank()) BQ.Muted else BQ.Ink, fontWeight = FontWeight.Bold,
+                        )
+                        PixelButton(if (uri.isBlank()) "PICK GAME FILE" else "CHOOSE ANOTHER FILE", kind = BtnKind.B) {
+                            filePicker.launch(arrayOf("*/*"))
+                        }
+                        Hint("Pick the game's ROM, ISO or other file from your phone's storage or SD card.")
+                        if (needsFolder) {
+                            PixelButton("ALLOW GAME FOLDER", kind = BtnKind.B) { folderPicker.launch(null) }
+                            Hint(
+                                if (folderPicks == 0) "Your RetroArch can't open files directly. Pick the folder this game is in, " +
+                                    "the same one you added in RetroArch. You only do this once per folder."
+                                else "This game isn't in that folder. Pick the folder the game is in.",
                             )
-                            PixelButton(if (uri.isBlank()) "PICK GAME FILE" else "CHOOSE ANOTHER FILE", kind = BtnKind.B) {
-                                filePicker.launch(arrayOf("*/*"))
-                            }
-                            Hint("Pick the game's ROM, ISO or other file from your phone's storage or SD card.")
-                            if (needsFolder) {
-                                PixelButton("ALLOW GAME FOLDER", kind = BtnKind.B) { folderPicker.launch(null) }
-                                Hint(
-                                    if (folderPicks == 0) "Your RetroArch can't open files directly. Pick the folder this game is in, " +
-                                        "the same one you added in RetroArch. You only do this once per folder."
-                                    else "This game isn't in that folder. Pick the folder the game is in.",
-                                )
-                            }
-                            if (chosen.key == "retroarch") {
-                                OutlinedTextField(
-                                    value = core, onValueChange = { core = it.trim() },
-                                    label = { Text("RetroArch core") }, singleLine = true, colors = bqFieldColors(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Hint(
-                                    "The core's name without \"_libretro_android.so\", e.g. snes9x, mgba, gambatte, " +
-                                        "genesis_plus_gx, swanstation. It must be installed in RetroArch.",
-                                )
-                            }
                         }
-                        EmuInput.ID -> {
+                        if (chosen.key == "retroarch") {
                             OutlinedTextField(
-                                // PocketPlug's set names are lower case; title IDs are upper case.
-                                // Your Pocket emulators look games up by name, as typed; title IDs are upper case.
-                                // GeForce NOW IDs are lower case, and a pasted address is cut down to the ID.
-                                value = gameId,
-                                onValueChange = {
-                                    gameId = when (chosen.key) {
-                                        in NAMED_GAMES -> it
-                                        "geforcenow" -> GeForceNow.cleanId(it)
-                                        else -> it.trim().uppercase()
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        when (chosen.key) {
-                                            "pocketplug" -> "Machine set"
-                                            "gamenative" -> "Game ID"
-                                            "geforcenow" -> "GeForce NOW ID"
-                                            "pocketreel" -> "Disc title"
-                                            "pocketpenguin", "pocketcarioca", "pocketouya", "rpgpocket" -> "Game name"
-                                            else -> "Title ID"
-                                        },
-                                    )
-                                },
-                                placeholder = { Text(chosen.idHint) },
-                                singleLine = true, colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
+                                value = core, onValueChange = { core = it.trim() },
+                                label = { Text("RetroArch core") }, singleLine = true, colors = bqFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            if (chosen.key == "geforcenow") {
-                                if (gfnNote.isNotBlank()) Hint(gfnNote)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PixelButton(if (gfnBusy) "LOOKING…" else "FIND ID", kind = BtnKind.B, enabled = !gfnBusy && title.isNotBlank()) {
-                                        gameId = ""
-                                        findGfnId()
-                                    }
-                                    PixelButton("OPEN GEFORCE NOW SITE") {
-                                        try {
-                                            ctx.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(GeForceNow.WEBSITE))
-                                                    .addCategory(Intent.CATEGORY_BROWSABLE)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        } catch (e: Exception) {
-                                        }
+                            Hint(
+                                "The core's name without \"_libretro_android.so\", e.g. snes9x, mgba, gambatte, " +
+                                    "genesis_plus_gx, swanstation. It must be installed in RetroArch.",
+                            )
+                        }
+                    }
+                    EmuInput.ID -> {
+                        OutlinedTextField(
+                            // PocketPlug's set names are lower case; title IDs are upper case.
+                            // Your Pocket emulators look games up by name, as typed; title IDs are upper case.
+                            // GeForce NOW IDs are lower case, and a pasted address is cut down to the ID.
+                            value = gameId,
+                            onValueChange = {
+                                gameId = when (chosen.key) {
+                                    in NAMED_GAMES -> it
+                                    "geforcenow" -> GeForceNow.cleanId(it)
+                                    else -> it.trim().uppercase()
+                                }
+                            },
+                            label = {
+                                Text(
+                                    when (chosen.key) {
+                                        "pocketplug" -> "Machine set"
+                                        "gamenative" -> "Game ID"
+                                        "geforcenow" -> "GeForce NOW ID"
+                                        "pocketreel" -> "Disc title"
+                                        "pocketpenguin", "pocketcarioca", "pocketouya", "rpgpocket" -> "Game name"
+                                        else -> "Title ID"
+                                    },
+                                )
+                            },
+                            placeholder = { Text(chosen.idHint) },
+                            singleLine = true, colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (chosen.key == "geforcenow") {
+                            if (gfnNote.isNotBlank()) Hint(gfnNote)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PixelButton(if (gfnBusy) "LOOKING…" else "FIND ID", kind = BtnKind.B, enabled = !gfnBusy && title.isNotBlank()) {
+                                    gameId = ""
+                                    findGfnId()
+                                }
+                                PixelButton("OPEN GEFORCE NOW SITE") {
+                                    try {
+                                        ctx.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(GeForceNow.WEBSITE))
+                                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    } catch (e: Exception) {
                                     }
                                 }
-                                Hint(
-                                    "▶ Play opens GeForce NOW and starts the game straight away. Free-tier queues " +
-                                        "and GeForce NOW's own messages still show first.",
-                                )
-                            } else {
-                                Hint("${chosen.label} starts games by their ID. The game must already be installed in ${chosen.label}.")
                             }
+                            Hint(
+                                "▶ Play opens GeForce NOW and starts the game straight away. Free-tier queues " +
+                                    "and GeForce NOW's own messages still show first.",
+                            )
+                        } else {
+                            Hint("${chosen.label} starts games by their ID. The game must already be installed in ${chosen.label}.")
                         }
-                        EmuInput.NONE -> {
-                            Hint("${chosen.label} can't be told which game to start, so the tile opens it and you pick the game there. Play time is still tracked.")
-                        }
-                        else -> Unit
                     }
-                    if (chosen != null && chosen.key in YOUR_APPS) {
-                        Hint("Needs a ${chosen.label} build with \"start from another app\". An older one opens on its game list instead.")
+                    EmuInput.NONE -> {
+                        Hint("${chosen.label} can't be told which game to start, so the tile opens it and you pick the game there. Play time is still tracked.")
                     }
+                    else -> Unit
                 }
-            } else {
-                OutlinedTextField(
-                    value = appSearch, onValueChange = { appSearch = it },
-                    placeholder = { Text("Search your apps") }, singleLine = true, colors = bqFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Hint("For Android games, or apps like GameHub, DroidDeck or Shadow PC (these open on their home screen).")
-                LazyColumn(Modifier.weight(1f)) {
-                    items(apps.filter { appSearch.isBlank() || it.second.contains(appSearch.trim(), ignoreCase = true) }, key = { it.first }) { (p, label) ->
-                        Text(
-                            label,
-                            color = if (p == pkg) BQ.B else BQ.Ink,
-                            fontWeight = if (p == pkg) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 16.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { pkg = p }
-                                .padding(vertical = 10.dp),
-                        )
-                    }
+                if (chosen != null && chosen.key in YOUR_APPS) {
+                    Hint("Needs a ${chosen.label} build with \"start from another app\". An older one opens on its game list instead.")
                 }
             }
-
-            if (current != null) PixelButton("REMOVE", Modifier.navigationBarsPadding()) { onSave(null) }
+        } else {
+            OutlinedTextField(
+                value = appSearch, onValueChange = { appSearch = it },
+                placeholder = { Text("Search your apps") }, singleLine = true, colors = bqFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Hint("For Android games, or apps like GameHub, DroidDeck or Shadow PC (these open on their home screen).")
+            LazyColumn(Modifier.weight(1f)) {
+                items(apps.filter { appSearch.isBlank() || it.second.contains(appSearch.trim(), ignoreCase = true) }, key = { it.first }) { (p, label) ->
+                    Text(
+                        label,
+                        color = if (p == pkg) BQ.B else BQ.Ink,
+                        fontWeight = if (p == pkg) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pkg = p }
+                            .padding(vertical = 10.dp),
+                    )
+                }
+            }
         }
+
+        if (current != null) PixelButton("REMOVE") { onSave(null) }
     }
 }
 

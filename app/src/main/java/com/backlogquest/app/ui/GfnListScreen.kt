@@ -7,14 +7,11 @@ import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,8 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.GeForceNow
 
@@ -154,55 +149,43 @@ fun GfnListDialog(vm: BacklogViewModel, onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(BQ.Shell)
-                .systemBarsPadding()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("GEFORCE NOW LIST", Modifier.weight(1f))
-                PixelButton(if (done) "CLOSE" else "STOP") {
-                    if (!done) {
-                        generation++
-                        handler.removeCallbacksAndMessages(null)
-                        save(page, false)
-                        vm.loadGeForceNow(force = true)
-                    }
-                    onDismiss()
+    FullScreenSheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("GEFORCE NOW LIST", Modifier.weight(1f))
+            PixelButton(if (done) "CLOSE" else "STOP") {
+                if (!done) {
+                    generation++
+                    handler.removeCallbacksAndMessages(null)
+                    save(page, false)
+                    vm.loadGeForceNow(force = true)
                 }
+                onDismiss()
             }
-            Hint(
-                "Reads gg.deals' list of GeForce NOW games, page by page, and adds any it hasn't saved yet. " +
-                    "Stopping keeps what's been read; next time it carries on from page $page.",
-            )
-            Text(status, color = if (checking || failed) BQ.CoolFg else BQ.B, fontSize = 13.sp)
-            if (failed) {
-                PixelButton("TRY THIS PAGE AGAIN", kind = BtnKind.B) {
-                    failed = false
-                    load(page)
-                }
-            }
-            AndroidView(
-                factory = { c ->
-                    gfnWebView(c) { gen -> handler.postDelayed({ read(gen, 0) }, SETTLE_MS) }
-                        .also { w ->
-                            web = w
-                            w.tag = { generation }
-                            load(page)
-                        }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
         }
+        Hint(
+            "Reads gg.deals' list of GeForce NOW games, page by page, and adds any it hasn't saved yet. " +
+                "Stopping keeps what's been read; next time it carries on from page $page.",
+        )
+        Text(status, color = if (checking || failed) BQ.CoolFg else BQ.B, fontSize = 13.sp)
+        if (failed) {
+            PixelButton("TRY THIS PAGE AGAIN", kind = BtnKind.B) {
+                failed = false
+                load(page)
+            }
+        }
+        AndroidView(
+            factory = { c ->
+                gfnWebView(c) { gen -> handler.postDelayed({ read(gen, 0) }, SETTLE_MS) }
+                    .also { w ->
+                        web = w
+                        w.tag = { generation }
+                        load(page)
+                    }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
     }
 }
 
