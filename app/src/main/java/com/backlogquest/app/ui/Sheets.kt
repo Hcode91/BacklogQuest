@@ -461,8 +461,9 @@ fun EditSheet(vm: BacklogViewModel, target: EditTarget, onDismiss: () -> Unit) {
                         achNote = "Looking on $src…"
                         scope.launch {
                             try {
-                                val found = Achievements.find(ctx, src, t, platform.ifBlank { deviceName(vm.state, device) }, vm.state)
-                                achievements = Achievements.mergeEarned(achievements, found.list)
+                                val found = Achievements.find(ctx, src, t, platform.ifBlank { deviceName(vm.state, device) }, vm.state, launch)
+                                achievements = if (src == Achievements.BRACKEN) Achievements.mergeBracken(achievements, found.list)
+                                    else Achievements.mergeEarned(achievements, found.list)
                                 achSource = src
                                 achNote = "Found ${found.list.size} on $src (\"${found.title}\"). Save to keep them."
                             } catch (e: Achievements.AchError) {

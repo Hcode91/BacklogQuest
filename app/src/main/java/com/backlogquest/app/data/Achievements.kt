@@ -22,7 +22,12 @@ object Achievements {
     const val XBOX = "TrueAchievements"
     /** PocketPlug's own achievements, read from the PocketPlug app on this phone. */
     const val POCKETPLUG = "PocketPlug"
-    val SOURCES = listOf(STEAM, RA, PSN, XBOX, POCKETPLUG)
+    /** The Xbox 360 achievements you unlock in Bracken360, read from the app on this phone. */
+    const val BRACKEN = "Bracken360"
+    val SOURCES = listOf(STEAM, RA, PSN, XBOX, POCKETPLUG, BRACKEN)
+    private const val BRACKEN_URI = "content://com.hcode91.bracken360.achievements"
+    /** What a hidden achievement is called until you unlock it. */
+    const val SECRET = "Secret achievement"
     private val PP_URI = android.net.Uri.parse("content://com.hcode91.pocketplug.achievements/achievements")
 
     /** The PocketPlug machine a game is on (from its platform or device), or null. */
@@ -48,6 +53,58 @@ object Achievements {
         return out
     }
 
+    /** XP your earned achievements in [g] add, for the emulators whose unlocks are read from the phone. */
+    fun gameXp(g: Game): Int = when (g.achSource) {
+        POCKETPLUG -> g.achievements.filter { it.earned }.sumOf { ppXp(it) }
+        // A whole 1000G game is worth 200, as much as the longest game's time to beat.
+        BRACKEN -> g.achievements.filter { it.earned }.sumOf { maxOf(1, (it.kind.removeSuffix("G").toIntOrNull() ?: 0) / 5) }
+        else -> 0
+    }
+
+    /** True when Bracken360 may keep this game's list up to date: never over a list you've ticked yourself. */
+    fun brackenKeeps(g: Game): Boolean =
+        g.launch?.emu == "bracken360" && (g.achSource == BRACKEN || g.achievements.none { it.earned })
+
+    /** One row of Bracken360's list. */
+    fun brackenTrophy(title: String, description: String, gamerscore: Int, unlocked: Boolean, secret: Boolean) =
+        if (secret && !unlocked) Trophy(SECRET, "Unlock it to find out what it is.", "${gamerscore}G")
+        else Trophy(title, description, "${gamerscore}G", unlocked)
+
+    /** Adds what's newly unlocked; an unlock you already had stays, even if the profile there was cleared. */
+    fun mergeBracken(old: List<Trophy>, new: List<Trophy>): List<Trophy> =
+        mergeEarned(old.filter { it.name != SECRET }, new)
+
+    /** The title ID of the game called [title] among those played in Bracken360 (ID to name). */
+    fun brackenMatch(title: String, played: List<Pair<String, String>>): String? {
+        val q = normTitle(title)
+        if (q.isEmpty()) return null
+        // Only the same name: "Halo 3" must not get the unlocks of "Halo 3: ODST".
+        return played.firstOrNull { normTitle(it.second) == q }?.first
+    }
+
+    /**
+     * The game's achievements and what you've unlocked, straight from Bracken360: found by the file
+     * its tile starts, or else by its name. Empty when you haven't played it there (or it has none).
+     */
+    fun bracken(ctx: Context, title: String, file: String): List<Trophy> {
+        fun query(path: String, key: String? = null, value: String = ""): android.database.Cursor {
+            val uri = android.net.Uri.parse("$BRACKEN_URI/$path").buildUpon().apply { if (key != null) appendQueryParameter(key, value) }.build()
+            return runCatching { ctx.contentResolver.query(uri, null, null, null, null) }.getOrNull()
+                ?: throw AchError("Bracken360 isn't installed, or is too old to share its achievements.")
+        }
+        fun list(key: String, value: String) = query("achievements", key, value).use { c ->
+            val ti = c.getColumnIndexOrThrow("title"); val di = c.getColumnIndexOrThrow("description")
+            val gi = c.getColumnIndexOrThrow("gamerscore"); val ui = c.getColumnIndexOrThrow("unlocked"); val si = c.getColumnIndexOrThrow("secret")
+            buildList { while (c.moveToNext()) add(brackenTrophy(c.getString(ti).orEmpty(), c.getString(di).orEmpty(), c.getInt(gi), c.getInt(ui) == 1, c.getInt(si) == 1)) }
+        }
+        if (file.isNotBlank()) list("file", file).takeIf { it.isNotEmpty() }?.let { return it }
+        val played = query("games").use { c ->
+            val ii = c.getColumnIndexOrThrow("title_id"); val ni = c.getColumnIndexOrThrow("name")
+            buildList { while (c.moveToNext()) add(c.getString(ii) to c.getString(ni).orEmpty()) }
+        }
+        return brackenMatch(title, played)?.let { list("title_id", it) }.orEmpty()
+    }
+
     class Found(val title: String, val list: List<Trophy>)
     class AchError(message: String) : Exception(message)
 
@@ -65,7 +122,7 @@ object Achievements {
         }
     }
 
-    suspend fun find(ctx: Context, source: String, title: String, platform: String, s: AppState): Found =
+    suspend fun find(ctx: Context, source: String, title: String, platform: String, s: AppState, launch: Launch? = null): Found =
         when (source) {
             STEAM -> steam(ctx, title, s)
             RA -> retro(title, platform, s)
@@ -73,6 +130,11 @@ object Achievements {
             XBOX -> trueAchievements(ctx, title, TA_SITE)
             POCKETPLUG -> Found(title, Platforms.pocketPlugSets[platform]?.let { pocketPlug(ctx, it) }
                 ?: throw AchError("Not a PocketPlug machine."))
+            BRACKEN -> withContext(Dispatchers.IO) {
+                Found(title, bracken(ctx, title, launch?.takeIf { it.emu == "bracken360" }?.uri.orEmpty()).ifEmpty {
+                    throw AchError("Bracken360 has no achievements for this game. Play it there once first.")
+                })
+            }
             else -> throw AchError("Unknown source.")
         }
 

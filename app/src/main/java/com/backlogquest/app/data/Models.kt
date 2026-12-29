@@ -74,7 +74,7 @@ data class Game(
     val source: String = "",
     /** The game's full achievement/trophy list, found by Auto-fill. */
     val achievements: List<Trophy> = emptyList(),
-    /** Where that list came from: "Steam", "RetroAchievements", "PSNProfiles" or "TrueAchievements". */
+    /** Where that list came from: "Steam", "RetroAchievements", "PSNProfiles", "TrueAchievements", "PocketPlug" or "Bracken360". */
     val achSource: String = "",
     /**
      * Set when this is your editable copy of a game from your imported history

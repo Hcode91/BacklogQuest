@@ -178,7 +178,8 @@ object EmuSystems {
         Info(
             "bracken360", listOf("Bracken360"), listOf("com.hcode91.bracken360"),
             "Microsoft Xbox 360 and Xbox Live Indie Games (experimental)",
-            listOf("Based on Xendroid+ and Xenia Edge.", "Indie games (XNA) need the console's XNA launcher and its title update, added once in the app."),
+            listOf("Based on Xendroid+ and Xenia Edge.", "Indie games (XNA) need the console's XNA launcher and its title update, added once in the app.",
+                "The achievements you unlock there come here by themselves, for games you start from here."),
         ),
         Info("j2me", listOf("J2ME Loader"), listOf("ru.playsoftware.j2meloader"), "Java (J2ME) phone games"),
         Info(

@@ -40,6 +40,7 @@ object AchievementTotals {
             AchPart("PlayStation", "PSN", s.achTotals[Achievements.PSN] ?: ticked(Achievements.PSN), Achievements.PSN in s.achTotals),
             AchPart("Xbox", "Xbox", ticked(Achievements.XBOX), false),
             AchPart("PocketPlug", "PP", ticked(Achievements.POCKETPLUG), false),
+            AchPart("Bracken360", "360", ticked(Achievements.BRACKEN), false),
         )
         return AchSummary(parts.filter { it.count > 0 || it.wholeAccount })
     }

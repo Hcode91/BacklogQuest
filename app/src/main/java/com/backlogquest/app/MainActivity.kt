@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         // Back from a game started here: work out how long you played.
         vm.checkSession()
         vm.syncPocketPlug()
+        vm.syncBracken()
     }
 
     override fun onPause() {

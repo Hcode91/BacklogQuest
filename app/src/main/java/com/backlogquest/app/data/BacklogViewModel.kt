@@ -972,6 +972,7 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             // Once a day, quietly bring the account-wide achievement count up to date.
             if (state.achTotalsAt != today()) refreshAchievementTotals(quiet = true)
             syncPocketPlug()
+            syncBracken()
             // First time on this phone: fetch your data straight away.
             if (file == null) sync()
         }
@@ -998,6 +999,34 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             if (!changed) return@launch
             update { st -> st.copy(games = st.games.map { g -> fresh[g.id]?.let { g.copy(achievements = it, achSource = Achievements.POCKETPLUG) } ?: g }) }
             if (newly > 0) showToast("🏆 $newly NEW POCKETPLUG ACHIEVEMENT" + (if (newly > 1) "S" else ""))
+        }
+    }
+
+    /** Brings the achievements of the games you start in Bracken360 up to date, the same way. */
+    fun syncBracken() {
+        if (!loaded) return
+        val games = state.games.filter { Achievements.brackenKeeps(it) }
+        if (games.isEmpty()) return
+        viewModelScope.launch {
+            val ctx = getApplication<android.app.Application>()
+            val read = withContext(Dispatchers.IO) {
+                games.mapNotNull { g ->
+                    val list = runCatching { Achievements.bracken(ctx, g.title, g.launch?.uri.orEmpty()) }.getOrNull()
+                    if (list.isNullOrEmpty()) null else g.id to list
+                }.toMap()
+            }
+            var newly = 0
+            // Merged with the games as they are now, not as they were before reading.
+            val fresh = state.games.filter { it.id in read && Achievements.brackenKeeps(it) }.mapNotNull { g ->
+                val had = g.achievements.filter { it.earned }.map { it.name.lowercase() }.toSet()
+                val list = Achievements.mergeBracken(g.achievements, read.getValue(g.id))
+                if (list == g.achievements && g.achSource == Achievements.BRACKEN) return@mapNotNull null
+                newly += list.count { it.earned && it.name.lowercase() !in had }
+                g.id to list
+            }.toMap()
+            if (fresh.isEmpty()) return@launch
+            update { st -> st.copy(games = st.games.map { g -> fresh[g.id]?.let { g.copy(achievements = it, achSource = Achievements.BRACKEN) } ?: g }) }
+            if (newly > 0) showToast("🏆 $newly NEW XBOX 360 ACHIEVEMENT" + (if (newly > 1) "S" else ""))
         }
     }
 
