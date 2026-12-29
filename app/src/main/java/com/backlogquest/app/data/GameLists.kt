@@ -174,6 +174,43 @@ object GameLists {
         return own.size
     }
 
+    /**
+     * The games in a file that can go on your wishlist: not ones already there for [platform], ones in
+     * your games or history ([library]), or ones you've taken off it ([hidden]).
+     */
+    fun forWishlist(
+        games: List<Catalogue.Entry>, platform: String, wishlist: List<WishItem>, hidden: Set<String>,
+        library: Set<String>, matcher: Platforms.Matcher,
+    ): List<CsvGame> {
+        // A platform can go by another name on the wishlist ("DOS" for "DOS PC").
+        val named = wishlist.map { w -> w.copy(platforms = w.platforms.map { matcher.of(it) ?: it }) }
+        val index = Duplicates.Index(named, hidden, library)
+        val there = named.filter { w -> w.platforms.any { it == platform } }.mapTo(HashSet()) { it.id }
+        return games.map { g -> g to wishId(g, platform) }
+            .filter { (g, id) -> id !in hidden && id !in there && !index.known(g.title, platform) }
+            .map { (g, id) -> CsvGame(id, g.title, g.url, listOf(g.genre).filter { it.isNotEmpty() }) }
+            .distinctBy { it.id }
+    }
+
+    /** MobyGames numbers are shared with lists imported from its CSV files, so the same game stays one entry. */
+    private fun wishId(g: Catalogue.Entry, platform: String): String {
+        val id = g.set.removePrefix("list:")
+        val moby = g.url.contains("mobygames.com/") && id.isNotEmpty() && id.all { it.isDigit() }
+        return if (moby) "csv:$id" else "json:${platform.lowercase()}:$id"
+    }
+
+    /** Your imported wishlist lists with [games] added to the one for their source and [platform]. */
+    fun addToWishlist(lists: List<CsvList>, games: List<CsvGame>, platform: String, file: String, matcher: Platforms.Matcher): List<CsvList> {
+        if (games.isEmpty()) return lists
+        val source = games.firstOrNull { it.url.isNotBlank() }?.let { WishImport.suggestSource(it.url) }.orEmpty().ifBlank { "JSON list" }
+        val same = lists.firstOrNull {
+            WishImport.sourceOf(it).equals(source, ignoreCase = true) && (it.platform == platform || matcher.of(it.platform) == platform)
+        }
+        val list = if (same == null) CsvList(platform, file, games, source)
+        else same.copy(games = (same.games + games).distinctBy { it.id }, source = WishImport.sourceOf(same))
+        return if (same == null) lists + list else lists.map { if (it === same) list else it }
+    }
+
     /** Every game for [platform]: the list you added and the built-in one, called [builtIn]. */
     fun games(ctx: Context, platform: String, builtIn: String?): List<Catalogue.Entry> = combine(
         try { read(ctx.filesDir, platform) } catch (e: Exception) { emptyList() },

@@ -71,6 +71,30 @@ class GameListsTest {
         assertEquals(2, GameLists.all(root)["DOS PC"]!!.count)
     }
 
+    @Test fun addsToTheWishlist() {
+        val m = Platforms.Matcher(listOf("DOS PC", "Amiga"))
+        fun moby(id: Int, t: String) = """{"id":$id,"title":"$t","genres":["Puzzle"],"url":"https://www.mobygames.com/game/$id/x/"}"""
+        val games = GameLists.parse("[" + listOf(moby(1, "Doom"), moby(2, "Quake"), moby(3, "Hexen"), moby(4, "Lemmings"), moby(5, "Zork"), moby(6, "Myst")).joinToString() + "]")
+        // Doom: there under the platform's other name. Lemmings: only on Amiga. Quake: beaten. Hexen: taken off before.
+        val lists = listOf(
+            CsvList("DOS", "old.csv", listOf(CsvGame("csv:1", "Doom", "https://www.mobygames.com/game/1/x/", emptyList())), "MobyGames"),
+            CsvList("Amiga", "a.csv", listOf(CsvGame("csv:4", "Lemmings", "https://www.mobygames.com/game/4/x/", emptyList())), "MobyGames"),
+        )
+        val new = GameLists.forWishlist(games, "DOS PC", WishImport.wishItems(lists), setOf("csv:3"), setOf(normTitle("Quake")), m)
+        assertEquals(listOf("Lemmings", "Myst", "Zork"), new.map { it.title })
+        assertEquals(listOf("Puzzle"), new[0].genres)
+        val after = GameLists.addToWishlist(lists, new, "DOS PC", "dos.json", m)
+        assertEquals(2, after.size); assertEquals(4, after[0].games.size)
+        val items = WishImport.wishItems(after)
+        assertEquals(4, items.size)
+        assertEquals(listOf("DOS", "Amiga"), items.first { it.id == "csv:4" }.platforms)
+        // The same file again adds nothing.
+        assertTrue(GameLists.forWishlist(games, "DOS PC", items, setOf("csv:3"), setOf(normTitle("Quake")), m).isEmpty())
+        // Lists without web pages get their own source.
+        val plain = GameLists.forWishlist(GameLists.parse("""["A","B"]"""), "Amiga", items, emptySet(), emptySet(), m)
+        assertEquals("JSON list", GameLists.addToWishlist(after, plain, "Amiga", "x.json", m).last().source)
+    }
+
     /** A real MobyGames list, when BQ_GAME_LIST names one. */
     @Test fun realFile() {
         val f = File(System.getenv("BQ_GAME_LIST") ?: return)
@@ -78,6 +102,8 @@ class GameListsTest {
         val asset = listOf("src/main/assets/catalogue.dat", "app/src/main/assets/catalogue.dat").map(::File).first { it.exists() }
         val dos = Catalogue.readAll(asset.inputStream())["DOS PC"]!!
         println("REAL new " + GameLists.add(tmp.root, "DOS PC", "f", g, dos, ""))
+        val w = System.nanoTime(); val wish = GameLists.forWishlist(g, "DOS PC", emptyList(), emptySet(), emptySet(), Platforms.Matcher(Platforms.defaultNames))
+        println("REAL wishlist ${wish.size} in ${(System.nanoTime() - w) / 1000000} ms")
         val t = System.nanoTime(); val both = GameLists.combine(g, dos)
         println("REAL ${g.size} games, ${g.count { it.genre.isNotEmpty() }} genres, ${g.count { it.year.isNotEmpty() }} years, both ${both.size}, ${(System.nanoTime() - t) / 1000000} ms")
         println("REAL " + g.filterIndexed { i, _ -> i % 900 == 5 }.map { "${it.title} ${it.year} ${it.genre}" })

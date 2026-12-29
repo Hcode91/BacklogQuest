@@ -383,8 +383,11 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Adds the games in a JSON file that [platform] doesn't have yet; the ones already listed are left alone. */
-    fun addGameList(platform: String, uri: android.net.Uri) {
+    /**
+     * Adds the games in a JSON file that [platform] doesn't have yet; the ones already listed are left alone.
+     * With [wishlist], the file's games go on your wishlist too, except ones you already have.
+     */
+    fun addGameList(platform: String, uri: android.net.Uri, wishlist: Boolean) {
         val names = state.platforms
         changeGameList {
             val app = getApplication<Application>()
@@ -393,8 +396,19 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                 ?.let { Catalogue.games(app, it) }.orEmpty()
             val new = GameLists.add(dir, platform, name, games, builtIn, today())
             val had = games.size - new
-            if (new == 0) "NOTHING NEW\nAll ${"%,d".format(had)} games are already in the $platform list"
+            val listed = if (new == 0) "NOTHING NEW\nAll ${"%,d".format(had)} games are already in the $platform list"
             else "ADDED ${"%,d".format(new)} NEW GAMES\n$platform" + if (had > 0) " · ${"%,d".format(had)} already there, left alone" else ""
+            if (!wishlist) listed else {
+                val matcher = Platforms.Matcher(names)
+                val wish = GameLists.forWishlist(games, platform, ref.wishlist, state.hiddenWish, Duplicates.libraryTitles(state, ref), matcher)
+                if (wish.isNotEmpty()) withContext(Dispatchers.Main) {
+                    csvLists = GameLists.addToWishlist(csvLists, wish, platform, name, matcher)
+                    rebuildRef()
+                    saveLists()
+                }
+                "WISHLIST: ${"%,d".format(wish.size)} ADDED\n${"%,d".format(games.size - wish.size)} skipped, as you have them\n" +
+                    "$platform list: ${"%,d".format(new)} new, ${"%,d".format(had)} left alone"
+            }
         }
     }
 

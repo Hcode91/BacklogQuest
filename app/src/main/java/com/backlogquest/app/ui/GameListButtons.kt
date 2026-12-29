@@ -1,5 +1,6 @@
 package com.backlogquest.app.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -24,9 +25,9 @@ import com.backlogquest.app.data.BacklogViewModel
 fun GameListButtons(vm: BacklogViewModel, platform: String) {
     val mine = vm.gameLists[platform]
     var removing by remember(platform) { mutableStateOf(false) }
-
+    var chosen by remember(platform) { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.addGameList(platform, uri)
+        chosen = uri
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -37,6 +38,25 @@ fun GameListButtons(vm: BacklogViewModel, platform: String) {
             if (mine != null) PixelButton("REMOVE", enabled = !vm.gameListBusy) { removing = true }
         }
         if (mine != null) Hint("You added ${"%,d".format(mine.count)} games from ${mine.file}.")
+    }
+    chosen?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { chosen = null },
+            containerColor = BQ.Shell2,
+            title = { Text("Add them to your wishlist too?", color = BQ.Ink, fontSize = 17.sp) },
+            text = {
+                Hint(
+                    "New games go in the $platform list either way. The wishlist gets every game in the file, " +
+                        "except ones already on it for $platform, ones you've removed from it, and ones in your games or history.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { chosen = null; vm.addGameList(platform, uri, wishlist = true) }) { Text("LIST + WISHLIST", color = BQ.B) }
+            },
+            dismissButton = {
+                TextButton(onClick = { chosen = null; vm.addGameList(platform, uri, wishlist = false) }) { Text("LIST ONLY", color = BQ.Muted) }
+            },
+        )
     }
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },

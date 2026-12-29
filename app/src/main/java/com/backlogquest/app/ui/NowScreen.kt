@@ -11,6 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,7 +49,9 @@ import androidx.compose.ui.unit.sp
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.Game
 import com.backlogquest.app.data.WishItem
+import com.backlogquest.app.data.GameSource
 import com.backlogquest.app.data.deviceName
+import com.backlogquest.app.data.gameSources
 import com.backlogquest.app.data.fmtNum
 import com.backlogquest.app.data.playedOn
 
@@ -72,6 +77,8 @@ fun NowScreen(
     var show by rememberSaveable { mutableStateOf("all") }
     var search by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
+    val sources = remember(s.games, vm.ref.wishlist, s.hiddenWish) { gameSources(s.games, vm.ref.wishlist, s.hiddenWish) }
+    var pickingSource by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -122,6 +129,28 @@ fun NowScreen(
             }
         }
 
+        // ---------- By source ----------
+        if (sources.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle("BY SOURCE", Modifier.weight(1f))
+                        Hint("${sources.size} source${if (sources.size == 1) "" else "s"}")
+                    }
+                    Hint("Choose a game from the lists and stores you've added.")
+                }
+            }
+            items(sources, key = { "source:" + it.name.lowercase() }) { src ->
+                PlatformRow(
+                    src.name, src.playing,
+                    onOpen = { g -> onEdit(g.id) },
+                    onAdd = { pickingSource = src.name },
+                    empty = "%,d".format(src.count) + if (src.count == 1) " game" else " games",
+                    add = "CHOOSE",
+                )
+            }
+        }
+
         // ---------- Every platform ----------
         item {
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,11 +193,18 @@ fun NowScreen(
         if (shown.isEmpty()) item { Hint("No platforms match.") }
     }
     picking?.let { p -> PlatformPickSheet(vm, p, matcher) { picking = null } }
+    pickingSource?.let { name ->
+        val src = sources.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (src != null) SourcePickSheet(vm, src, matcher) { pickingSource = null }
+    }
 }
 
-/** One platform: what you're playing on it, or that it's empty, with a way to add a game. */
+/** One platform or source: what you're playing on it, or [empty], with a way to add a game. */
 @Composable
-private fun PlatformRow(platform: String, games: List<Game>, onOpen: (Game) -> Unit, onAdd: () -> Unit) {
+private fun PlatformRow(
+    platform: String, games: List<Game>, onOpen: (Game) -> Unit, onAdd: () -> Unit,
+    empty: String = "Nothing playing", add: String? = null,
+) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).border(1.dp, if (games.isEmpty()) BQ.Edge else BQ.B, shape)
@@ -178,7 +214,7 @@ private fun PlatformRow(platform: String, games: List<Game>, onOpen: (Game) -> U
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(platform, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (games.isEmpty()) {
-                Text("Nothing playing", color = BQ.Muted, fontSize = 12.sp)
+                Text(empty, color = BQ.Muted, fontSize = 12.sp)
             } else {
                 games.forEach { g ->
                     Text(
@@ -190,7 +226,7 @@ private fun PlatformRow(platform: String, games: List<Game>, onOpen: (Game) -> U
             }
         }
         Text(
-            if (games.isEmpty()) "+ ADD" else "+",
+            add ?: if (games.isEmpty()) "+ ADD" else "+",
             Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onAdd).padding(horizontal = 10.dp, vertical = 8.dp),
             color = BQ.B, fontFamily = BQ.Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp,
         )
@@ -404,6 +440,171 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
             item { PixelButton("CLOSE", Modifier.padding(top = 8.dp), onClick = onDismiss) }
         }
     }
+}
+
+/** Choose a game to play from one source: your backlog games from it, then the wishlist ones, on any platform or just one. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SourcePickSheet(vm: BacklogViewModel, source: GameSource, matcher: Platforms.Matcher, onDismiss: () -> Unit) {
+    val s = vm.state
+    var search by remember { mutableStateOf("") }
+    var platform by remember { mutableStateOf("") }
+    var choosing by remember { mutableStateOf(false) }
+    // The device you tapped; until then it goes by the game's platform.
+    var device by remember { mutableStateOf("") }
+    val q = search.trim()
+
+    // Your name for a platform when it's one of yours, else the source's.
+    fun names(w: WishItem) = w.platforms.map { matcher.of(it) ?: it }.distinct()
+    fun nameOf(g: Game) = matcher.of(g, s) ?: g.platform.ifBlank { deviceName(s, g.device) }
+    val counts = remember(source, matcher, s.devices) {
+        val n = java.util.TreeMap<String, Int>(String.CASE_INSENSITIVE_ORDER)
+        source.backlog.forEach { n.merge(nameOf(it), 1, Int::plus) }
+        source.wishlist.forEach { w -> names(w).forEach { n.merge(it, 1, Int::plus) } }
+        n.filterKeys { it.isNotBlank() }.toList()
+    }
+    val onPlatform = remember(source, platform, matcher, s.devices) {
+        if (platform.isEmpty()) source.backlog to source.wishlist
+        else source.backlog.filter { nameOf(it).equals(platform, ignoreCase = true) } to
+            source.wishlist.filter { w -> names(w).any { it.equals(platform, ignoreCase = true) } }
+    }
+    val backlog = remember(onPlatform, q) {
+        onPlatform.first.filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) }.sortedBy { it.title.lowercase() }
+    }
+    val wishlist = remember(onPlatform, q) {
+        onPlatform.second.filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) }.sortedBy { it.title.lowercase() }
+    }
+
+    fun platformOf(w: WishItem) = platform.ifEmpty { matcher.of(w) ?: w.platforms.firstOrNull().orEmpty() }
+    fun deviceFor(w: WishItem): String = device.ifEmpty {
+        val p = platformOf(w)
+        s.devices.firstOrNull { matcher.of(it.name) == p }?.id
+            ?: s.devices.firstOrNull { it.name.contains("phone", ignoreCase = true) }?.id
+            ?: s.devices.first().id
+    }
+    fun done(title: String) {
+        vm.showToast("NOW PLAYING\n$title")
+        onDismiss()
+    }
+    fun play(g: Game) {
+        vm.update { st -> st.copy(games = st.games.map { if (it.id == g.id) it.copy(status = "playing") else it }) }
+        done(g.title)
+    }
+    fun play(w: WishItem) {
+        val g = Game(
+            id = newId(), title = w.title, device = deviceFor(w), status = "playing",
+            platform = platformOf(w), genre = w.genres.firstOrNull().orEmpty(), cover = vm.wishImage(w.id),
+            est = if (w.hours > 0) w.hours else 0.0, estSource = if (w.hours > 0) "hltb" else "",
+            addedAt = today(), order = System.currentTimeMillis(), source = source.name,
+        )
+        vm.update { st -> st.copy(hiddenWish = st.hiddenWish + w.id, games = st.games + g) }
+        done(w.title)
+    }
+
+    var rolled by remember(platform, q) { mutableStateOf<Any?>(null) }
+    fun roll() {
+        val pool: List<Any> = backlog + wishlist
+        rolled = (if (pool.size > 1) pool.filter { it != rolled } else pool).randomOrNull()
+    }
+
+    if (choosing) SourcePlatforms(source, counts, onPick = { platform = it; choosing = false }) { choosing = false }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BQ.Shell2,
+        contentColor = BQ.Ink,
+    ) {
+        LazyColumn(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("PLAY FROM ${source.name.uppercase()}")
+                    if (counts.size > 1) Tile(Modifier.fillMaxWidth(), onClick = { choosing = true }, padding = 10.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(platform.ifEmpty { "Any platform" }, Modifier.weight(1f), color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("CHANGE", color = BQ.B, fontFamily = BQ.Mono, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = search, onValueChange = { search = it },
+                        label = { Text("Search") }, singleLine = true,
+                        colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (backlog.isNotEmpty() || wishlist.isNotEmpty()) {
+                        PixelButton("RANDOM GAME", Modifier.fillMaxWidth(), kind = BtnKind.B) { roll() }
+                    }
+                    rolled?.let { r ->
+                        val title = if (r is Game) r.title else (r as WishItem).title
+                        val about = if (r is Game) "From your backlog · " + nameOf(r)
+                        else (r as WishItem).let { w -> (names(w) + w.genres.take(1)).filter { it.isNotBlank() }.joinToString(" · ") }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, BQ.B, RoundedCornerShape(10.dp))
+                                .background(BQ.Shell).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("HOW ABOUT…", color = BQ.Muted, fontFamily = BQ.Mono, fontSize = 11.sp)
+                            Text(title, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            if (about.isNotBlank()) Text(about, color = BQ.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (r is WishItem) Hint("It'll be played on ${deviceName(s, deviceFor(r))}.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PixelButton("PLAY IT", Modifier.weight(1f), kind = BtnKind.A) { if (r is Game) play(r) else play(r as WishItem) }
+                                PixelButton("ANOTHER", Modifier.weight(1f), enabled = backlog.size + wishlist.size > 1) { roll() }
+                            }
+                        }
+                    }
+                }
+            }
+            if (backlog.isNotEmpty()) {
+                item { SectionTitle("FROM YOUR BACKLOG · ${"%,d".format(backlog.size)}", Modifier.padding(top = 6.dp)) }
+                items(backlog.take(LIST_MAX), key = { "g:" + it.id }) { g -> PickRow(g.title, nameOf(g)) { play(g) } }
+                if (backlog.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${"%,d".format(backlog.size)}. Search to narrow it down.") }
+            }
+            if (wishlist.isNotEmpty()) {
+                item {
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionTitle("FROM YOUR WISHLIST · ${"%,d".format(wishlist.size)}")
+                        Text("Play it on", color = BQ.Muted, fontSize = 12.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TabChip("Best match", device.isEmpty()) { device = "" }
+                            s.devices.forEach { d -> TabChip(d.name, device == d.id) { device = d.id } }
+                        }
+                    }
+                }
+                items(wishlist.take(LIST_MAX), key = { "w:" + it.id }) { w -> PickRow(w.title, names(w).joinToString(", ")) { play(w) } }
+                if (wishlist.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${"%,d".format(wishlist.size)}. Search to narrow it down, or roll a random one.") }
+            }
+            if (backlog.isEmpty() && wishlist.isEmpty()) item { Hint("Nothing matches.") }
+            item { PixelButton("CLOSE", Modifier.padding(top = 8.dp), onClick = onDismiss) }
+        }
+    }
+}
+
+/** The platforms a source has games for, to narrow it to one. */
+@Composable
+private fun SourcePlatforms(source: GameSource, counts: List<Pair<String, Int>>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    @Composable
+    fun choice(label: String, count: Int, value: String) {
+        Row(Modifier.fillMaxWidth().clickable { onPick(value) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = BQ.B, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("%,d".format(count), color = BQ.Muted, fontSize = 12.sp)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BQ.Shell2,
+        title = { Text("${source.name} games for", color = BQ.Ink, fontSize = 17.sp) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item { choice("Any platform", source.count, "") }
+                items(counts, key = { it.first }) { (p, n) -> choice(p, n, p) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = BQ.Muted) } },
+    )
 }
 
 /** The most games listed at once in the pick sheet; search finds the rest. */
