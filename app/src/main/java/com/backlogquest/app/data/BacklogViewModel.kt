@@ -357,6 +357,56 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         showToast("ADDED TO WISHLIST\n${r.title} · $platform")
     }
 
+    /** Game lists you added from JSON files, by platform. */
+    var gameLists by mutableStateOf<Map<String, GameLists.Info>>(emptyMap())
+        private set
+    var gameListBusy by mutableStateOf(false)
+        private set
+
+    private fun changeGameList(work: suspend () -> String) {
+        if (gameListBusy) return
+        gameListBusy = true
+        viewModelScope.launch {
+            try {
+                val (message, lists) = withContext(Dispatchers.IO) { work() to GameLists.all(dir) }
+                gameLists = lists
+                showToast(message)
+            } catch (e: GameLists.ListError) {
+                showToast(e.message.orEmpty())
+            } catch (e: Exception) {
+                showToast("Couldn't read that file")
+            } catch (e: OutOfMemoryError) {
+                showToast("That file is too big for your phone to read")
+            } finally {
+                gameListBusy = false
+            }
+        }
+    }
+
+    /** Adds the games in a JSON file that [platform] doesn't have yet; the ones already listed are left alone. */
+    fun addGameList(platform: String, uri: android.net.Uri) {
+        val names = state.platforms
+        changeGameList {
+            val app = getApplication<Application>()
+            val (name, games) = GameLists.open(app, uri)
+            val builtIn = Catalogue.nameFor(platform, Catalogue.index(app).second.keys, Platforms.Matcher(names))
+                ?.let { Catalogue.games(app, it) }.orEmpty()
+            val new = GameLists.add(dir, platform, name, games, builtIn, today())
+            val had = games.size - new
+            if (new == 0) "NOTHING NEW\nAll ${"%,d".format(had)} games are already in the $platform list"
+            else "ADDED ${"%,d".format(new)} NEW GAMES\n$platform" + if (had > 0) " · ${"%,d".format(had)} already there, left alone" else ""
+        }
+    }
+
+    fun removeGameList(platform: String) = changeGameList {
+        GameLists.remove(dir, platform)
+        "LIST REMOVED\n$platform"
+    }
+
+    init {
+        viewModelScope.launch { gameLists = withContext(Dispatchers.IO) { GameLists.all(dir) } }
+    }
+
     /** The source games added from the All games tab are listed under. */
     val MAME_SOURCE = "MAME"
 
@@ -382,7 +432,7 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
     /** Adds a game from the All games tab to your backlog, on [platform], played on [device]. */
     fun addCatalogueToBacklog(e: Catalogue.Entry, platform: String, device: String) {
         val g = Game(
-            id = newId(), title = e.title, device = device, status = "backlog", platform = platform,
+            id = newId(), title = e.title, device = device, status = "backlog", platform = platform, genre = e.genre,
             addedAt = today(), order = System.currentTimeMillis(),
         )
         update { s -> s.copy(games = s.games + g) }

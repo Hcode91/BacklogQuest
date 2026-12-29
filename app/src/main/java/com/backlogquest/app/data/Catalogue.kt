@@ -11,7 +11,8 @@ import java.util.zip.GZIPInputStream
 /**
  * Every game for a platform, from MAME: the games on each arcade board (NAOMI, NAOMI 2,
  * Atomiswave, System SP, Neo Geo, the whole arcade) and the software lists of consoles,
- * computers and PocketPlug machines. Built by tools/mame_catalogue.py into assets/catalogue.dat:
+ * computers and PocketPlug machines; and other lists for what MAME doesn't cover (tools/more_lists.py).
+ * Built by tools/mame_catalogue.py into assets/catalogue.dat:
  * a first line saying what's there, then one line per platform, so only the platform shown is read.
  */
 object Catalogue {
@@ -25,6 +26,9 @@ object Catalogue {
         val parent: String,
         val notWorking: Boolean,
         val partly: Boolean,
+        /** The game's page and genre, for lists you added that have them. */
+        val url: String = "",
+        val genre: String = "",
     ) {
         val isVersion: Boolean get() = parent.isNotEmpty()
     }
@@ -81,7 +85,7 @@ object Catalogue {
         return List(a.length()) { i ->
             val g = a.getJSONArray(i)
             val flags = g.optString(5)
-            Entry(g.optString(0), g.optString(1), g.optString(2), g.optString(3), g.optString(4), 'n' in flags, 'p' in flags)
+            Entry(g.optString(0), g.optString(1), g.optString(2), g.optString(3), g.optString(4), 'n' in flags, 'p' in flags, g.optString(6), g.optString(7))
         }
     }
 
@@ -120,9 +124,16 @@ object Catalogue {
         return t.trim()
     }
 
-    /** A page about the game: Arcade Database for arcade sets, else a web search. */
+    /** What two lists' titles for the same game have in common. Titles with no English letters are kept as they are. */
+    fun key(title: String): String {
+        val t = plainTitle(title)
+        return normTitle(t).ifEmpty { t.lowercase() }
+    }
+
+    /** A page about the game: the one in your list, Arcade Database for arcade sets, else a web search. */
     fun url(platform: String, e: Entry, arcade: Boolean): String =
-        if (arcade) "https://adb.arcadeitalia.net/?mame=${e.set}"
+        if (e.url.isNotEmpty()) e.url
+        else if (arcade) "https://adb.arcadeitalia.net/?mame=${e.set}"
         else "https://www.google.com/search?q=" + java.net.URLEncoder.encode("${plainTitle(e.title)} $platform", "UTF-8")
 
     val ARCADE = setOf("Sega NAOMI", "Sega NAOMI 2", "Atomiswave", "Sega System SP", "Neo Geo", "Arcade (MAME / FinalBurn Neo)")

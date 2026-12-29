@@ -42,6 +42,23 @@ class CatalogueTest {
         assertTrue(all["BaoBaoLong 339 in 1"]!!.any { it.title == "Devil World" })
     }
 
+    /** Random picks in Now need a list for every obscure platform. */
+    @Test fun obscurePlatformsHaveGames() {
+        val all = Catalogue.readAll(asset.inputStream())
+        val m = Platforms.Matcher(Platforms.defaultNames)
+        val none = Platforms.defaultNames.filter { it !in Platforms.withoutGames && Catalogue.nameFor(it, all.keys, m) == null }
+        assertTrue("no list: $none", none.size < 35)
+        for (p in listOf("Zeebo", "Ouya", "Nokia N-Gage", "Gizmondo", "GP2X Wiz", "LeapFrog Didj", "M&D Monon Color", "Casio Loopy",
+            "VTech V.Smile", "Fujitsu FM TOWNS", "NEC PC-9801", "Bandai Playdia", "ScummVM", "Java phone games", "Coleco Pac-Man",
+            "Windows Phone", "Xbox Live Indie Games", "VideoNow discs", "Flash games", "Doom engine", "Quake", "RPG Maker", "DOS PC", "Nintendo DSi")) {
+            val games = all[Catalogue.nameFor(p, all.keys, m)].orEmpty()
+            assertTrue(p, games.any { !it.isVersion })
+            assertEquals(p, games.size, games.map { it.set + "|" + it.title }.toSet().size)
+        }
+        val pc98 = all["NEC PC-9801"]!!.map { it.title }
+        assertTrue(pc98.none { it.startsWith("MS-DOS") || it.startsWith("Windows") || it.startsWith("Ichitaro") })
+    }
+
     @Test fun plainTitles() {
         assertEquals("Spider-Man", Catalogue.plainTitle("Spider-Man (USA)"))
         assertEquals("Beach Spikers", Catalogue.plainTitle("Beach Spikers (GDS-0014)"))

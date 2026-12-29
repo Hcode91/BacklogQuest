@@ -1,0 +1,86 @@
+package com.backlogquest.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class GameListsTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val sample = """[
+        {"id": 41732, "url": "https://www.mobygames.com/game/41732/the-100000-pyramid/", "title": "The $100,000 Pyramid",
+         "genres": ["1st-person", "Game show / trivia / quiz", "Action"], "release_year": 1988, "moby_score": null},
+        {"id": 62200, "url": "javascript:alert(1)", "title": "\u017bmija", "genres": [], "release_year": null},
+        {"id": 62200, "title": "\u017bmija"},
+        {"id": 7, "title": "  "}, {"id": 8, "title": "Alone"}, {"id": 9, "title": "Alone", "release_year": 1999}]"""
+
+    @Test fun readsMobyGamesLists() {
+        val g = GameLists.parse(sample)
+        assertEquals(listOf("Alone", "Alone", "The $100,000 Pyramid", "\u017bmija"), g.map { it.title })
+        val p = g[2]
+        assertEquals("1988", p.year); assertEquals("Action", p.genre); assertTrue(p.url.contains("41732"))
+        assertEquals("", g[3].url); assertEquals("", g[3].year)
+        assertEquals(4, g.map { it.set }.toSet().size)
+    }
+
+    @Test fun readsOtherShapes() {
+        assertEquals(listOf("A", "B"), GameLists.parse("""["B","A","B"]""").map { it.title })
+        val o = GameLists.parse("\uFEFF" + """{"count":1,"results":[{"name":"Doom","released":"1993-12-10","genres":[{"name":"Shooter"}],"developers":[{"name":"id"}]}]}""")
+        assertEquals("1993", o[0].year); assertEquals("id", o[0].maker); assertEquals("Shooter", o[0].genre)
+        for (bad in listOf("", "hello", "{}", "[]", """[{"x":1}]""", "[1,2]")) {
+            try { GameLists.parse(bad); fail(bad) } catch (e: GameLists.ListError) { }
+        }
+    }
+
+    @Test fun savesAndReplacesPerPlatform() {
+        val root = tmp.root
+        GameLists.save(root, "DOS PC", "a.json", GameLists.parse(sample), "2026-12-29")
+        GameLists.save(root, "M&D Monon Color", "b.json", GameLists.parse("""["X"]"""), "2026-12-29")
+        assertEquals(setOf("DOS PC", "M&D Monon Color"), GameLists.all(root).keys)
+        val back = GameLists.read(root, "DOS PC")
+        assertEquals("Action", back[2].genre); assertTrue(back[2].url.endsWith("pyramid/")); assertTrue(!back[2].isVersion)
+        GameLists.save(root, "DOS PC", "c.json", GameLists.parse("""["Y"]"""), "2026-12-29")
+        assertEquals(1, GameLists.all(root)["DOS PC"]!!.count)
+        GameLists.remove(root, "DOS PC")
+        assertEquals(setOf("M&D Monon Color"), GameLists.all(root).keys)
+        assertTrue(GameLists.read(root, "DOS PC").isEmpty())
+    }
+
+    @Test fun combinesWithTheBuiltInList() {
+        fun e(t: String, s: String) = Catalogue.Entry(t, "", "", s, "", false, false)
+        val both = GameLists.combine(listOf(e("Doom", "list:1"), e("東方", "list:2")), listOf(e("DOOM (USA)", "doom"), e("Quake", "q"), e("三国志", "s")))
+        assertEquals(setOf("doom", "list:2", "q", "s"), both.map { it.set }.toSet())
+    }
+
+    @Test fun addsOnlyNewTitles() {
+        val root = tmp.root
+        val builtIn = listOf(Catalogue.Entry("Doom (USA)", "1993", "id", "doom", "", false, false))
+        fun add(name: String, json: String) = GameLists.add(root, "DOS PC", name, GameLists.parse(json), builtIn, "2026-12-29")
+        assertEquals(1, add("a.json", """[{"id":1,"title":"DOOM","release_year":2016},{"id":2,"title":"Quake","release_year":1996}]"""))
+        // Quake is left as it was, and an ID used before under another title still gets in.
+        assertEquals(1, add("b.json", """[{"id":9,"title":"Quake","release_year":2021},{"id":2,"title":"Hexen"}]"""))
+        assertEquals(0, add("b.json", """["Doom","Hexen","QUAKE"]"""))
+        val all = GameLists.combine(GameLists.read(root, "DOS PC"), builtIn)
+        assertEquals(listOf("Doom (USA) 1993", "Hexen ", "Quake 1996"), all.map { "${it.title} ${it.year}" })
+        assertEquals(3, all.map { it.set }.toSet().size)
+        assertEquals("a.json, b.json", GameLists.all(root)["DOS PC"]!!.file)
+        assertEquals(2, GameLists.all(root)["DOS PC"]!!.count)
+    }
+
+    /** A real MobyGames list, when BQ_GAME_LIST names one. */
+    @Test fun realFile() {
+        val f = File(System.getenv("BQ_GAME_LIST") ?: return)
+        val g = GameLists.parse(f.readText())
+        val asset = listOf("src/main/assets/catalogue.dat", "app/src/main/assets/catalogue.dat").map(::File).first { it.exists() }
+        val dos = Catalogue.readAll(asset.inputStream())["DOS PC"]!!
+        println("REAL new " + GameLists.add(tmp.root, "DOS PC", "f", g, dos, ""))
+        val t = System.nanoTime(); val both = GameLists.combine(g, dos)
+        println("REAL ${g.size} games, ${g.count { it.genre.isNotEmpty() }} genres, ${g.count { it.year.isNotEmpty() }} years, both ${both.size}, ${(System.nanoTime() - t) / 1000000} ms")
+        println("REAL " + g.filterIndexed { i, _ -> i % 900 == 5 }.map { "${it.title} ${it.year} ${it.genre}" })
+        assertEquals(both.size, both.map { it.set + "|" + it.title }.toSet().size)
+    }
+}

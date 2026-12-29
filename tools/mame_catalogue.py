@@ -289,6 +289,8 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import built_in_games
 built_in_games.merge(result, built_in_games.load_lists())   # the "x in 1" machines
+import more_lists
+more_lists.merge(result)   # everything else without a list
 built_in_games.write(out, date, result)
 for k in sorted(result):
     print(f'{len(result[k]["games"]):6d}  {k}')

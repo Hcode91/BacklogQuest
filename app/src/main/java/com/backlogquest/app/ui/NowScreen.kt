@@ -3,8 +3,8 @@ package com.backlogquest.app.ui
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import com.backlogquest.app.data.normTitle
 import com.backlogquest.app.data.Catalogue
+import com.backlogquest.app.data.GameLists
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -200,7 +200,7 @@ private fun PlatformRow(platform: String, games: List<Game>, onOpen: (Game) -> U
 /**
  * Choose a game to play on [platform]: from your backlog or wishlist. Games for that platform
  * are listed first; "Everything" lists the rest too, and picking one of those files it under this platform.
- * Then every other game for the platform (the All games list, from MAME), for platforms that have one.
+ * Then every other game for the platform (the All games list), for platforms that have one.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -233,18 +233,22 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         runCatching { Catalogue.nameFor(platform, Catalogue.index(ctx).second.keys, matcher) }.getOrNull()
     }
     var catalogue by remember { mutableStateOf<List<Catalogue.Entry>?>(null) }
-    LaunchedEffect(catName) {
-        catalogue = if (catName == null) emptyList()
-        else withContext(Dispatchers.IO) { runCatching { Catalogue.games(ctx, catName) }.getOrDefault(emptyList()) }
+    val myList = vm.gameLists[platform]
+    LaunchedEffect(catName, myList) {
+        catalogue = null
+        catalogue = withContext(Dispatchers.IO) { GameLists.games(ctx, platform, catName) }
     }
     val haveTitles = remember(s.games, vm.ref.wishlist, s.hiddenWish) {
         (s.games.map { it.title } + vm.ref.wishlist.filter { it.id !in s.hiddenWish }.map { it.title })
-            .map { normTitle(Catalogue.plainTitle(it)) }.toSet()
+            .map { Catalogue.key(it) }.toSet()
     }
-    val others = remember(catalogue, haveTitles, q) {
-        catalogue.orEmpty().filter {
-            !it.isVersion && normTitle(Catalogue.plainTitle(it.title)) !in haveTitles &&
-                (q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.maker.contains(q, ignoreCase = true))
+    // Kept apart from the search, so typing doesn't compare thousands of titles again.
+    val notMine = remember(catalogue, haveTitles) {
+        catalogue.orEmpty().filter { !it.isVersion && Catalogue.key(it.title) !in haveTitles }
+    }
+    val others = remember(notMine, q) {
+        notMine.filter {
+            (q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.maker.contains(q, ignoreCase = true))
         }
     }
 
@@ -274,7 +278,7 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
 
     fun playOther(e: Catalogue.Entry) {
         val g = Game(
-            id = newId(), title = e.title, device = device, status = "playing", platform = platform,
+            id = newId(), title = e.title, device = device, status = "playing", platform = platform, genre = e.genre,
             addedAt = today(), order = System.currentTimeMillis(),
         )
         vm.update { st -> st.copy(games = st.games + g) }
@@ -323,13 +327,14 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
                     if (others.isNotEmpty()) {
                         PixelButton("RANDOM FROM ALL GAMES", Modifier.fillMaxWidth(), kind = BtnKind.B) { rolledAll = true; roll() }
                     }
+                    GameListButtons(vm, platform)
                     rolled?.let { r ->
                         val title = when (r) { is Game -> r.title; is WishItem -> r.title; else -> (r as Catalogue.Entry).title }
                         val about = when (r) {
                             is Game -> "From your backlog · " + r.platform.ifBlank { deviceName(s, r.device) }
                             is WishItem -> "From your wishlist · " + r.platforms.joinToString(", ")
                             else -> "From all $platform games" + (r as Catalogue.Entry).let { e ->
-                                listOf(e.year, e.maker).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isBlank()) "" else " · $it" }
+                                listOf(e.year, e.maker, e.genre).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isBlank()) "" else " · $it" }
                             }
                         }
                         Column(
@@ -382,17 +387,17 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
             }
             if (wishlist.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${wishlist.size}. Search to narrow it down.") }
 
-            if (catName != null) {
+            if (catName != null || myList != null) {
                 item {
                     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SectionTitle("ALL $platform GAMES · ${if (catalogue == null) "…" else "%,d".format(others.size)}".uppercase())
-                        Hint("Every other game for $platform, from MAME (the All games tab). Picking one adds it to your games, played on ${s.devices.firstOrNull { it.id == device }?.name ?: "your device"}.")
+                        Hint("Every other game for $platform (the All games tab). Picking one adds it to your games, played on ${s.devices.firstOrNull { it.id == device }?.name ?: "your device"}.")
                     }
                 }
                 if (catalogue == null) item { Hint("Loading…") }
                 else if (others.isEmpty()) item { Hint(if (q.isEmpty()) "You have them all." else "Nothing matches.") }
                 items(others.take(LIST_MAX), key = { "c:" + it.set + "|" + it.title }) { e ->
-                    PickRow(e.title, listOf(e.year, e.maker).filter { it.isNotBlank() }.joinToString(" · ")) { playOther(e) }
+                    PickRow(e.title, listOf(e.year, e.maker, e.genre).filter { it.isNotBlank() }.joinToString(" · ")) { playOther(e) }
                 }
                 if (others.size > LIST_MAX) item { Hint("Showing $LIST_MAX of ${"%,d".format(others.size)}. Search to narrow it down, or roll a random one.") }
             }

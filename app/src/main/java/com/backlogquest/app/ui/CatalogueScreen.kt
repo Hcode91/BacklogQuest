@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.Catalogue
+import com.backlogquest.app.data.GameLists
 import com.backlogquest.app.data.Platforms
-import com.backlogquest.app.data.normTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,12 +53,16 @@ fun CatalogueScreen(vm: BacklogViewModel) {
     val index = loaded.getOrNull()
     val available = index?.second.orEmpty()
     val matcher = remember(s.platforms) { Platforms.Matcher(s.platforms) }
-    // Your platforms that have a list first (in your order), then every other list.
-    val yours = remember(s.platforms, available) {
-        s.platforms.mapNotNull { p -> Catalogue.nameFor(p, available.keys, matcher)?.let { p to it } }.distinctBy { it.second }
+    // Your platforms that have a list first (in your order), then the rest of yours (a list can be
+    // added to them), then every other list. No built-in list: the second name is empty.
+    val yours = remember(s.platforms, available, vm.gameLists) {
+        val named = s.platforms.map { p -> p to Catalogue.nameFor(p, available.keys, matcher).orEmpty() }
+        val taken = HashSet<String>()
+        val once = named.filter { (p, n) -> n.isEmpty() || p in vm.gameLists || taken.add(n) }.distinctBy { it.first }
+        once.filter { (p, n) -> n.isNotEmpty() || p in vm.gameLists } + once.filter { (p, n) -> n.isEmpty() && p !in vm.gameLists }
     }
     val others = remember(yours, available) {
-        val taken = yours.map { it.second }.toSet()
+        val taken = yours.flatMap { listOf(it.first, it.second) }.toSet()
         available.keys.filter { it !in taken }.sorted().map { it to it }
     }
     val withoutList = remember(s.platforms, available) {
@@ -75,17 +79,17 @@ fun CatalogueScreen(vm: BacklogViewModel) {
 
     var games by remember { mutableStateOf<List<Catalogue.Entry>?>(null) }
     var loadedFor by remember { mutableStateOf("") }
-    LaunchedEffect(choice?.second) {
-        val name = choice?.second ?: return@LaunchedEffect
+    LaunchedEffect(choice, choice?.let { vm.gameLists[it.first] }) {
+        val c = choice ?: return@LaunchedEffect
         games = null
-        games = withContext(Dispatchers.IO) { runCatching { Catalogue.games(ctx, name) }.getOrDefault(emptyList()) }
-        loadedFor = name
+        games = withContext(Dispatchers.IO) { GameLists.games(ctx, c.first, c.second.ifEmpty { null }) }
+        loadedFor = c.first
     }
 
     val known = remember(s.games, vm.ref.wishlist, s.hiddenWish) {
-        val owned = s.games.associate { normTitle(Catalogue.plainTitle(it.title)) to "IN YOUR GAMES" }
+        val owned = s.games.associate { Catalogue.key(it.title) to "IN YOUR GAMES" }
         val wished = vm.ref.wishlist.filter { it.id !in s.hiddenWish }
-            .associate { normTitle(Catalogue.plainTitle(it.title)) to "ON WISHLIST" }
+            .associate { Catalogue.key(it.title) to "ON WISHLIST" }
         wished + owned
     }
     val q = search.trim()
@@ -105,7 +109,7 @@ fun CatalogueScreen(vm: BacklogViewModel) {
             ?: s.devices.firstOrNull()?.id.orEmpty()
     }
 
-    if (choosing) PlatformPicker(yours, others, available, onPick = { picked = it; search = ""; choosing = false }) { choosing = false }
+    if (choosing) PlatformPicker(yours, others, { p -> (available[p.second]?.count ?: 0) + (vm.gameLists[p.first]?.count ?: 0) }, onPick = { picked = it; search = ""; choosing = false }) { choosing = false }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -119,9 +123,9 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                     if (games != null) Hint("${"%,d".format(shown.size)} game${if (shown.size == 1) "" else "s"}")
                 }
                 Hint(
-                    "Every game for a platform, from MAME" + (index?.first?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                    "Every game for a platform, mostly from MAME" + (index?.first?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
                         ": arcade boards like NAOMI, and the cartridges, discs and tapes of consoles, computers and " +
-                        "PocketPlug machines; the \"x in 1\" units list the games in their own menus. Tap a game to look it up.",
+                        "PocketPlug machines; the \"x in 1\" units list the games in their own menus. Phones, Ouya, ScummVM and others come from their own lists, and you can add your own to any platform from a JSON file. Tap a game to look it up.",
                 )
                 if (choice == null) {
                     Panel {
@@ -140,6 +144,7 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                             Text("CHANGE", color = BQ.B, fontFamily = BQ.Mono, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
+                    GameListButtons(vm, platformName)
                     OutlinedTextField(
                         value = search, onValueChange = { search = it },
                         label = { Text("Search titles or makers") }, singleLine = true,
@@ -156,24 +161,24 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                 }
             }
         }
-        if (choice != null && (games == null || loadedFor != choice.second)) item { Hint("Loading…") }
-        else if (choice != null && shown.isEmpty()) item { Hint("Nothing matches.") }
+        if (choice != null && (games == null || loadedFor != choice.first)) item { Hint("Loading…") }
+        else if (choice != null && shown.isEmpty()) item { Hint(if (games.isNullOrEmpty()) "No list for $platformName yet. Add one from a JSON file above." else "Nothing matches.") }
         items(shown, key = { it.set + "|" + it.title }) { e ->
-            val mark = known[normTitle(Catalogue.plainTitle(e.title))]
+            val mark = known[Catalogue.key(e.title)]
             CatalogueRow(
                 e, mark,
                 onOpen = {
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Catalogue.url(platformName, e, arcade)))) }
                 },
                 onBacklog = { vm.addCatalogueToBacklog(e, platformName, device) },
-                onWish = { vm.addCatalogueToWishlist(e, platformName, if (arcade) Catalogue.url(platformName, e, true) else "") },
+                onWish = { vm.addCatalogueToWishlist(e, platformName, if (arcade || e.url.isNotEmpty()) Catalogue.url(platformName, e, arcade) else "") },
             )
         }
         if (withoutList.isNotEmpty()) item {
             Panel {
                 Text("No list for these", color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Hint(
-                    "These PocketPlug machines have their games built in, so there's no cartridge or disc list: " +
+                    "Nobody has listed the games for these PocketPlug machines yet: " +
                         withoutList.take(12).joinToString(", ") + (if (withoutList.size > 12) " and ${withoutList.size - 12} more." else "."),
                 )
             }
@@ -187,7 +192,7 @@ private fun CatalogueRow(e: Catalogue.Entry, mark: String?, onOpen: () -> Unit, 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(e.title, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val about = listOf(e.year, e.maker).filter { it.isNotBlank() }.joinToString(" · ")
+                val about = listOf(e.year, e.maker, e.genre).filter { it.isNotBlank() }.joinToString(" · ")
                 if (about.isNotBlank()) Text(about, color = BQ.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val tags = listOfNotNull(
                     mark,
@@ -221,7 +226,7 @@ private fun SmallAction(text: String, onClick: () -> Unit) {
 private fun PlatformPicker(
     yours: List<Pair<String, String>>,
     others: List<Pair<String, String>>,
-    available: Map<String, Catalogue.Info>,
+    count: (Pair<String, String>) -> Int,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -241,9 +246,9 @@ private fun PlatformPicker(
                     val mine = yours.filter(::ok)
                     val rest = others.filter(::ok)
                     if (mine.isNotEmpty()) item { Hint("YOUR PLATFORMS") }
-                    items(mine, key = { "y:" + it.first }) { p -> PickRow(p.first, available[p.second]?.count ?: 0) { onPick(p.first) } }
+                    items(mine, key = { "y:" + it.first }) { p -> PickRow(p.first, count(p)) { onPick(p.first) } }
                     if (rest.isNotEmpty()) item { Hint("OTHER PLATFORMS", Modifier.padding(top = 10.dp)) }
-                    items(rest, key = { "o:" + it.first }) { p -> PickRow(p.first, available[p.second]?.count ?: 0) { onPick(p.first) } }
+                    items(rest, key = { "o:" + it.first }) { p -> PickRow(p.first, count(p)) { onPick(p.first) } }
                 }
             }
         },
@@ -256,6 +261,6 @@ private fun PlatformPicker(
 private fun PickRow(name: String, count: Int, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), color = BQ.B, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Text("%,d".format(count), color = BQ.Muted, fontSize = 12.sp)
+        Text(if (count == 0) "no list" else "%,d".format(count), color = BQ.Muted, fontSize = 12.sp)
     }
 }

@@ -61,17 +61,22 @@ def write(path, date, result):
             f.write((k + '\t' + json.dumps(v['games'], ensure_ascii=False, separators=(',', ':')) + '\n').encode())
 
 
-if __name__ == '__main__':
-    dat = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'app/src/main/assets/catalogue.dat')
-    with gzip.open(dat, 'rt', encoding='utf-8') as f:
+def read(path):
+    with gzip.open(path, 'rt', encoding='utf-8') as f:
         head = json.loads(f.readline())
         result = {}
         for line in f:
             k, _, games = line.rstrip('\n').partition('\t')
             result[k] = {'from': head['platforms'][k]['from'], 'games': json.loads(games)}
+    return head['mame'], result
+
+
+if __name__ == '__main__':
+    dat = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'app/src/main/assets/catalogue.dat')
+    date, result = read(dat)
     lists = load_lists()
     for k in [k for k, v in result.items() if v['from'] == "the machine's own menu"]:
         del result[k]
     merge(result, lists)
-    write(dat, head['mame'], result)
+    write(dat, date, result)
     print(len(result), 'platforms,', sum(len(v['games']) for v in result.values()), 'games;', len(lists), 'machines with built-in games')
