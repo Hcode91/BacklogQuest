@@ -1,7 +1,11 @@
 package com.backlogquest.app.ui
 
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -9,6 +13,10 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -55,7 +63,7 @@ import org.json.JSONArray
 
 /** Full-screen window: sign in to a store, read the library, then pick what to add. */
 @Composable
-fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> Unit) {
+fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, link: String? = null, onDismiss: () -> Unit) {
     val signIn = remember(store) { StoreSignIn(store) }
     var phase by remember { mutableStateOf("signin") } // signin, loading, review, error
     var progress by remember { mutableStateOf("") }
@@ -86,13 +94,23 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> U
         }
     }
 
+    fun useLink(text: String) {
+        val code = signIn.resultFromCopied(text)
+        if (code != null) onResult(code)
+        else if (store == GameStore.PLAYSTATION) stuck = "There's no code in that. It's 64 letters and numbers, after \"npsso\". " +
+            "If the page showed an error instead, sign in at step 1 and open it again."
+        else stuck = "That isn't the right link yet. It starts with embed.gog.com/on_login_success and has a code in it. " +
+            "Finish signing in, then copy the address from the top of the browser."
+    }
+    LaunchedEffect(link) { link?.let { useLink(it) } }
+
     FullScreenSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("IMPORT FROM ${store.label.uppercase()}", Modifier.weight(1f))
             PixelButton("CLOSE", onClick = onDismiss)
         }
         when (phase) {
-            "signin" -> {
+            "signin" -> if (signIn.inBrowser) BrowserSignIn(signIn, stuck, Modifier.weight(1f)) { useLink(it) } else {
                 Hint(
                     "Sign in to ${store.label} below. Your password goes straight to ${store.label}; " +
                         "the app only reads your list of games. Use email and password: " +
@@ -138,11 +156,69 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, onDismiss: () -> U
                 Text(error, color = BQ.CoolFg, fontSize = 15.sp)
                 PixelButton("TRY AGAIN", kind = BtnKind.B) {
                     gotResult = false
+                    stuck = ""
                     phase = "signin"
                 }
             }
             "review" -> ImportReview(vm, store, items, Modifier.weight(1f), onDone = onDismiss)
         }
+    }
+}
+
+/** Sign in with your own browser, then bring back the address or code it ends on. */
+@Composable
+private fun BrowserSignIn(signIn: StoreSignIn, problem: String, modifier: Modifier, onLink: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var typed by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val name = signIn.store.label
+    val psn = signIn.store == GameStore.PLAYSTATION
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Hint("$name's sign-in page doesn't work inside apps, so this uses your browser. Your password only goes to $name; the app just reads your list of games.")
+        @Composable
+        fun step(text: String) = Text(text, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        fun open(url: String) {
+            note = try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                ""
+            } catch (e: Exception) {
+                "Couldn't open a browser."
+            }
+        }
+        step("1. Sign in")
+        if (psn) {
+            Hint("Tap Sign In at the top of PlayStation's page. Skip this if you're already signed in there.")
+            PixelButton("OPEN PLAYSTATION", Modifier.fillMaxWidth(), kind = BtnKind.A) { open(signIn.startUrl) }
+            step("2. Copy your code")
+            Hint("This opens a page with one line of text. Hold your finger on the long code after \"npsso\" and copy it. Copying the whole line is fine too.")
+            PixelButton("OPEN CODE PAGE", Modifier.fillMaxWidth(), kind = BtnKind.A) { open(StoreSignIn.PSN_SSO) }
+        } else {
+            PixelButton("OPEN $name SIGN-IN", Modifier.fillMaxWidth(), kind = BtnKind.A) { open(signIn.startUrl) }
+            step("2. Copy the address")
+            Hint("You'll end up on an empty page. That's meant to happen. Tap the address bar at the top and copy the whole address.")
+        }
+        step("3. Come back here")
+        PixelButton("PASTE AND IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) {
+            val clip = ctx.getSystemService(ClipboardManager::class.java)
+            val text = clip?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+            if (text.isBlank()) note = "Nothing's been copied yet."
+            else {
+                note = ""
+                // What you copied signs you in, so it isn't left on the clipboard.
+                if (signIn.resultFromCopied(text) != null && Build.VERSION.SDK_INT >= 28) clip?.clearPrimaryClip()
+                onLink(text)
+            }
+        }
+        listOf(note, problem).firstOrNull { it.isNotBlank() }?.let { Text(it, color = BQ.CoolFg, fontSize = 13.sp) }
+        OutlinedTextField(
+            value = typed, onValueChange = { typed = it }, label = { Text("Or paste it here") }, singleLine = true,
+            colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
+        )
+        if (typed.isNotBlank()) PixelButton("IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) { note = ""; onLink(typed) }
+        Hint(
+            if (psn) "Keep that code to yourself: it's as good as your password for about two months. The app uses it once and doesn't save it."
+            else "Be quick between steps 2 and 3: the address only works once and runs out after a short while.",
+        )
     }
 }
 

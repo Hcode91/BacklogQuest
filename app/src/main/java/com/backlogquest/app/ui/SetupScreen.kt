@@ -493,6 +493,8 @@ fun SetupScreen(vm: BacklogViewModel) {
             PlatformsPanel(vm, newPlatform, { newPlatform = it })
         }
     }
+    // A shared GOG sign-in opens its own window.
+    androidx.compose.runtime.LaunchedEffect(vm.gogLink) { if (vm.gogLink != null) importing = null }
     importing?.let { st -> StoreImportDialog(vm, st) { importing = null } }
 }
 

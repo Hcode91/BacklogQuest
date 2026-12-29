@@ -153,6 +153,12 @@ data class AppState(
     val releaseReminders: Boolean = true,
     /** Those games, with the release dates known when they were added. */
     val releaseWatch: List<ReleaseWatch> = emptyList(),
+    /** Whose turn it is among your devices (the card at the top of Now). */
+    val turns: DeviceTurns = DeviceTurns(),
+    /** The same for the places your games come from. */
+    val sourceTurns: DeviceTurns = DeviceTurns(),
+    /** And for your emulators. */
+    val emuTurns: DeviceTurns = DeviceTurns(),
 )
 
 /** One completion from your imported HowLongToBeat history. */

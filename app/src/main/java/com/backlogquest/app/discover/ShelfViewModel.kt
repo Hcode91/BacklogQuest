@@ -14,6 +14,10 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     val publicDownloads = _public.asStateFlow()
     private val _disabled = MutableStateFlow(preferences.getStringSet("disabled", emptySet())!!.toSet())
     val disabled = _disabled.asStateFlow()
+    private val _wishlist = MutableStateFlow(preferences.getBoolean("wishlist", true))
+    /** Whether games from the sources go on the wishlist by themselves. */
+    val wishlist = _wishlist.asStateFlow()
+    private var wishlistJob: Job? = null
     private val _status = MutableStateFlow<Map<String,String>>(emptyMap())
     val status = _status.asStateFlow()
     private val _catalogue = MutableStateFlow(CatalogueState())
@@ -27,6 +31,49 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     init { viewModelScope.launch { while(isActive) { safely { graph.downloads.refresh() }; delay(1500) } } }
     fun setPublic(value: Boolean) { preferences.edit().putBoolean("public", value).apply(); _public.value = value }
     fun enable(id: String, value: Boolean) { _disabled.value = if(value) _disabled.value - id else _disabled.value + id; preferences.edit().putStringSet("disabled", _disabled.value).apply() }
+    fun setWishlist(value: Boolean) { preferences.edit().putBoolean("wishlist", value).apply(); _wishlist.value = value }
+    /**
+     * Keeps the wishlist up to date with the sources that are on, for as long as the app is open. Sources not read
+     * yet, or not for a week, are fetched one at a time. Sources that come in pages only have their first page
+     * fetched; the rest are added as you load them in Discover. [add] takes games by source name and says how many were new.
+     */
+    fun keepWishlist(add: suspend (List<Pair<String, List<Game>>>) -> Int, added: (Int) -> Unit) {
+        if(wishlistJob != null) return
+        wishlistJob = viewModelScope.launch {
+            combine(wishlist, disabled) { on, off -> on to off }.collectLatest { (on, off) ->
+                if(!on) return@collectLatest
+                delay(2000) // Lets the app open first, and settles a few switches in a row.
+                val dao = graph.db.shelf()
+                val sources = graph.registry.providers.filter { it.id !in off }
+                val done = HashMap<String, ProviderSaved>()
+                suspend fun addSaved(saved: List<ProviderSaved>): Int {
+                    val now = saved.associateBy { it.provider }
+                    val changed = sources.filter { p -> now[p.id] != null && now[p.id] != done[p.id] }
+                    if(changed.isEmpty()) return 0
+                    val found = withContext(Dispatchers.Default) {
+                        changed.map { p -> p.name.substringBefore(" · ").trim() to dao.catalogue(p.id).map(graph.repository::decode) }
+                    }
+                    val count = add(found)
+                    changed.forEach { done[it.id] = now.getValue(it.id) }
+                    return count
+                }
+                try {
+                    var total = addSaved(dao.saved().first())
+                    for(p in sources) {
+                        val snapshot = dao.snapshot(p.id)
+                        if(!wishlistDue(snapshot, p is PagedGameProvider, System.currentTimeMillis())) continue
+                        try { graph.repository.catalogue(p.id, refresh = snapshot != null) }
+                        catch(e: CancellationException) { throw e }
+                        catch(e: Exception) { continue } // Offline or down: tried again next time the app opens.
+                        total += addSaved(dao.saved().first())
+                    }
+                    if(total > 0) added(total)
+                    dao.saved().distinctUntilChanged().collect { saved -> addSaved(saved).let { if(it > 0) added(it) } }
+                } catch(e: CancellationException) { throw e }
+                catch(e: Exception) { messages.emit(e.message ?: "Couldn't add Discover games to your wishlist") }
+            }
+        }
+    }
     fun load(provider: String, refresh: Boolean = false) {
         if(provider == active && !refresh && _catalogue.value.games.isNotEmpty()) return
         loadJob?.cancel(); active = provider
@@ -66,3 +113,8 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun safely(block: suspend () -> Unit) { try { block() } catch(e: CancellationException) { throw e } catch(e: Exception) { messages.emit(e.message ?: "Operation failed") } }
     override fun onCleared() { graph.db.close(); super.onCleared() }
 }
+
+private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+/** Whether a source should be fetched for the wishlist. Refreshing one that comes in pages would drop the pages you've loaded. */
+internal fun wishlistDue(snapshot: CatalogueSnapshot?, paged: Boolean, now: Long): Boolean =
+    snapshot == null || (!paged && now - snapshot.fetchedAt > WEEK_MS)

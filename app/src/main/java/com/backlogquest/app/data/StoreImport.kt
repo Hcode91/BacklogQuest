@@ -128,6 +128,25 @@ class StoreSignIn(val store: GameStore) {
         const val GOG_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"
         const val GOG_REDIRECT = "https://embed.gog.com/on_login_success?origin=client"
 
+        /**
+         * The one-time code in the address GOG sends your browser to after signing in, from whatever was
+         * copied or shared: the address, text with the address in it, or just the code.
+         */
+        fun gogCode(text: String): String? {
+            val t = text.trim()
+            if (t.contains("on_login_success")) {
+                val after = t.substring(t.lastIndexOf("on_login_success"))
+                return Regex("[?&]code=([^&#\\s\"<>]+)").find(after)?.groupValues?.get(1)
+                    ?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (e: Exception) { it } }
+            }
+            return t.takeIf { it.matches(Regex("[A-Za-z0-9_-]{40,}")) }
+        }
+
+        /** The sign-in code on PlayStation's code page, from the page's text or the code by itself. */
+        fun psnCode(text: String): String? =
+            Regex("npsso\\W{1,12}([A-Za-z0-9]{40,})").find(text)?.groupValues?.get(1)
+                ?: text.trim().trim('"', '\u201c', '\u201d').takeIf { it.matches(Regex("[A-Za-z0-9]{64}")) }
+
         const val EPIC_CLIENT = "34a02cf8f4414e29b15921876da36f9a"
         const val EPIC_SECRET = "daafbccc737745039dffe53d94fc76cf"
         val EPIC_REDIRECT = "https://www.epicgames.com/id/api/redirect?clientId=$EPIC_CLIENT&responseType=code"
@@ -173,6 +192,16 @@ class StoreSignIn(val store: GameStore) {
      */
     val userAgent: String? = if (store == GameStore.EPIC) DESKTOP_UA else null
 
+    /** These sign-in pages stay blank inside apps, so they open in your own browser instead. */
+    val inBrowser: Boolean = store == GameStore.GOG || store == GameStore.PLAYSTATION
+
+    /** Finds the code in what you copied from the browser, or null if it isn't there. */
+    fun resultFromCopied(text: String): String? = when (store) {
+        GameStore.GOG -> gogCode(text)
+        GameStore.PLAYSTATION -> psnCode(text)
+        else -> null
+    }
+
     /** Extra help shown above the sign-in page. */
     val tip: String = when (store) {
         GameStore.PLAYSTATION -> "Tap Sign In at the top of the PlayStation page. Already signed in? Tap I've signed in."
@@ -182,7 +211,7 @@ class StoreSignIn(val store: GameStore) {
     val startUrl: String = when (store) {
         GameStore.STEAM -> STEAM_LOGIN
         GameStore.GOG -> "https://auth.gog.com/auth?client_id=$GOG_CLIENT&redirect_uri=${Http.enc(GOG_REDIRECT)}" +
-            "&response_type=code&layout=galaxy"
+            "&response_type=code&layout=client2"
         GameStore.EPIC -> "https://www.epicgames.com/id/login?redirectUrl=${Http.enc(EPIC_REDIRECT)}"
         GameStore.AMAZON -> "https://www.amazon.com/ap/signin?" + listOf(
             "openid.ns" to "http://specs.openid.net/auth/2.0",
@@ -351,10 +380,14 @@ object StoreFetch {
 
     private fun gog(code: String, onProgress: (String) -> Unit): List<ImportItem> {
         onProgress("Signing in to GOG…")
-        val token = Http.json(
+        val signedIn = Http.call(
             "https://auth.gog.com/token?client_id=${StoreSignIn.GOG_CLIENT}&client_secret=${StoreSignIn.GOG_SECRET}" +
                 "&grant_type=authorization_code&code=${Http.enc(code)}&redirect_uri=${Http.enc(StoreSignIn.GOG_REDIRECT)}",
-        ).optString("access_token").ifBlank { throw ImportError("GOG didn't accept the sign-in. Try again.") }
+        )
+        val token = try { JSONObject(signedIn.body).optString("access_token") } catch (e: Exception) { "" }
+        if (token.isBlank()) throw ImportError(
+            "GOG didn't accept that link (${signedIn.code}). Each one works once and runs out quickly, so open the sign-in page again for a new one.",
+        )
 
         val auth = mapOf("Authorization" to "Bearer $token")
 
@@ -366,13 +399,14 @@ object StoreFetch {
             null
         }
         val out = mutableListOf<ImportItem>()
+        var missed = false
         if (owned != null && owned.length() > 0) {
             val ids = (0 until owned.length()).map { owned.opt(it).toString() }.distinct()
             for ((n, chunk) in ids.chunked(50).withIndex()) {
                 onProgress("Looking up GOG games (${minOf((n + 1) * 50, ids.size)} of ${ids.size})…")
                 val r = Http.call("https://api.gog.com/products?ids=${chunk.joinToString(",")}")
-                if (r.code !in 200..299) continue
-                val arr = try { JSONArray(r.body) } catch (e: Exception) { continue }
+                val arr = try { if (r.code in 200..299) JSONArray(r.body) else null } catch (e: Exception) { null }
+                if (arr == null) { missed = true; break }
                 for (i in 0 until arr.length()) {
                     val p = arr.optJSONObject(i) ?: continue
                     val type = p.optString("game_type")
@@ -381,9 +415,10 @@ object StoreFetch {
                 }
             }
         }
-        if (out.isNotEmpty()) return out
+        if (out.isNotEmpty() && !missed) return out
 
-        // Fallback: the account page's product list.
+        // Fallback, also when some names couldn't be read: the account page's product list.
+        out.clear()
         var page = 1
         var totalPages = 1
         do {
@@ -565,7 +600,7 @@ object StoreFetch {
         val r = Http.call(authorize, headers = mapOf("Cookie" to "npsso=$npsso"), follow = false)
         val code = r.location?.let { Uri.parse(it.replace("redirect/?", "redirect?")).getQueryParameter("code") }
             ?: Regex("[?&]code=([^&]+)").find(r.location.orEmpty())?.groupValues?.get(1)
-            ?: throw ImportError("PlayStation didn't accept the sign-in. Try signing in again.")
+            ?: throw ImportError("PlayStation didn't accept that code (${r.code}). Open the code page again for a new one; if it shows an error, sign in again first.")
         val token = Http.json(
             "https://ca.account.sony.com/api/authz/v3/oauth/token", method = "POST",
             headers = mapOf(
@@ -579,7 +614,9 @@ object StoreFetch {
                 "token_format" to "jwt",
             ),
         ).optString("access_token").ifBlank { throw ImportError("PlayStation didn't send a sign-in token.") }
-        val auth = mapOf("Authorization" to "Bearer $token")
+        // The purchase list turns away requests that don't say they're JSON.
+        val auth = mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json")
+        var trouble = ""
 
         val byName = linkedMapOf<String, ImportItem>()
 
@@ -605,6 +642,7 @@ object StoreFetch {
                 Http.json(url, headers = auth).optJSONObject("data")
                     ?.optJSONObject("purchasedTitlesRetrieve")?.optJSONArray("games")
             } catch (e: Exception) {
+                trouble = e.message.orEmpty()
                 null
             } ?: break
             for (i in 0 until games.length()) {
@@ -633,6 +671,7 @@ object StoreFetch {
                     headers = auth,
                 )
             } catch (e: Exception) {
+                trouble = e.message.orEmpty()
                 break
             }
             val titles = j.optJSONArray("titles") ?: break
@@ -650,6 +689,7 @@ object StoreFetch {
             offset += 200
             if (titles.length() < 200 || offset >= total) break
         }
+        if (byName.isEmpty()) throw ImportError("PlayStation signed you in but didn't list any games. $trouble".trim())
         return byName.values.toList()
     }
 

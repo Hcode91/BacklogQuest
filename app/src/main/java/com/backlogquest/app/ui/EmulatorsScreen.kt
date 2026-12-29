@@ -69,10 +69,10 @@ private fun statusOf(vm: BacklogViewModel, e: EmuEntry): EmuStatus {
 }
 
 /** An emulator app found on this phone, and what it plays when that's known. */
-private class Found(val name: String, val pkg: String, val info: EmuSystems.Info?)
+internal class Found(val name: String, val pkg: String, val info: EmuSystems.Info?)
 
 /** Emulators on this phone: ones the app can launch games in, plus any app it recognises by name or package. */
-private fun foundOnPhone(ctx: Context): List<Found> {
+internal fun foundOnPhone(ctx: Context): List<Found> {
     val launchable = Emulators.all.mapNotNull { e ->
         Emulators.installed(ctx, e)?.let { Found(e.label, it.packageName, EmuSystems.find(e.label, it.packageName)) }
     }

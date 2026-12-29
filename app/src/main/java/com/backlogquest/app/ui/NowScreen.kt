@@ -54,6 +54,18 @@ import com.backlogquest.app.data.deviceName
 import com.backlogquest.app.data.gameSources
 import com.backlogquest.app.data.fmtNum
 import com.backlogquest.app.data.playedOn
+import com.backlogquest.app.data.sourceKey
+import com.backlogquest.app.data.tick
+import com.backlogquest.app.data.setUpSourceTurns
+import com.backlogquest.app.data.setUpEmuTurns
+import com.backlogquest.app.data.platformsOf
+import com.backlogquest.app.data.gameIn
+import com.backlogquest.app.data.gameFrom
+import com.backlogquest.app.data.emulatorsForTurns
+import com.backlogquest.app.data.asTurns
+import com.backlogquest.app.data.Turn
+import com.backlogquest.app.data.Device
+import com.backlogquest.app.data.AppState
 
 /** The first tab: only the games you're playing right now, and how long you've put into each. */
 @Composable
@@ -79,6 +91,21 @@ fun NowScreen(
     var picking by remember { mutableStateOf<String?>(null) }
     val sources = remember(s.games, vm.ref.wishlist, s.hiddenWish) { gameSources(s.games, vm.ref.wishlist, s.hiddenWish) }
     var pickingSource by remember { mutableStateOf<String?>(null) }
+    val sourceTurns = remember(sources) { sources.asTurns() }
+    // Emulators, once the phone's have been looked up: until then the card waits, so its pick doesn't jump about.
+    val ctx = LocalContext.current
+    var onPhone by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    LaunchedEffect(Unit) {
+        onPhone = withContext(Dispatchers.IO) { runCatching { foundOnPhone(ctx).map { it.name to it.pkg } }.getOrDefault(emptyList()) }
+    }
+    val emulators = remember(s.emulators, onPhone) { onPhone?.let { emulatorsForTurns(s.emulators, it) } }
+    var pickingEmu by remember { mutableStateOf<Device?>(null) }
+    fun tickOff(turn: Turn, id: String) {
+        val t = tick(vm.state, turn, id, sourceTurns, emulators.orEmpty(), today())
+        val name = (if (turn == Turn.SOURCE) sourceTurns else emulators.orEmpty()).firstOrNull { it.id == id }?.name.orEmpty()
+        vm.update { t.state }
+        vm.showToast("${name.uppercase()} DONE\n${t.text(turn)}")
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -86,6 +113,26 @@ fun NowScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { StatusPanel(vm) }
+        item(key = "turns") { DeviceTurnsCard(vm, sourceTurns, emulators.orEmpty(), onEdit) }
+        item(key = "sourceTurns") {
+            TurnsCard(
+                vm, Turn.SOURCE, sourceTurns, setUp = ::setUpSourceTurns, game = { st, id -> gameFrom(st, id) },
+                about = { id -> (sources.firstOrNull { sourceKey(it.name) == id }?.count ?: 0).let { n -> "${"%,d".format(n)} game${if (n == 1) "" else "s"} to choose from. " } },
+                tick = { tickOff(Turn.SOURCE, it) }, onPick = { pickingSource = it.name }, onEdit = onEdit,
+            )
+        }
+        emulators?.let { all ->
+            item(key = "emuTurns") {
+                TurnsCard(
+                    vm, Turn.EMULATOR, all, setUp = ::setUpEmuTurns, game = { st, id -> gameIn(st, id) },
+                    about = { id ->
+                        val on = platformsOf(s, id, matcher)
+                        when (on.size) { 0 -> ""; in 1..3 -> "Plays ${on.joinToString(", ")}. "; else -> "Plays ${on.size} of your systems. " }
+                    },
+                    tick = { tickOff(Turn.EMULATOR, it) }, onPick = { pickingEmu = it }, onEdit = onEdit,
+                )
+            }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("NOW PLAYING", Modifier.weight(1f))
@@ -193,6 +240,7 @@ fun NowScreen(
         if (shown.isEmpty()) item { Hint("No platforms match.") }
     }
     picking?.let { p -> PlatformPickSheet(vm, p, matcher) { picking = null } }
+    pickingEmu?.let { e -> EmuPickSheet(vm, e, matcher) { pickingEmu = null } }
     pickingSource?.let { name ->
         val src = sources.firstOrNull { it.name.equals(name, ignoreCase = true) }
         if (src != null) SourcePickSheet(vm, src, matcher) { pickingSource = null }
@@ -240,7 +288,7 @@ private fun PlatformRow(
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: Platforms.Matcher, onDismiss: () -> Unit) {
+private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: Platforms.Matcher, onPicked: (String) -> Unit = {}, onDismiss: () -> Unit) {
     val s = vm.state
     var everything by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -288,7 +336,8 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         }
     }
 
-    fun done(title: String) {
+    fun done(id: String, title: String) {
+        onPicked(id)
         vm.showToast("NOW PLAYING\n$title")
         onDismiss()
     }
@@ -297,7 +346,7 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         vm.update { st ->
             st.copy(games = st.games.map { if (it.id == g.id) it.copy(status = "playing", platform = if (keep) it.platform else platform) else it })
         }
-        done(g.title)
+        done(g.id, g.title)
     }
     fun playWish(w: WishItem) {
         val g = Game(
@@ -309,7 +358,7 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
             addedAt = today(), order = System.currentTimeMillis(),
         )
         vm.update { st -> st.copy(hiddenWish = st.hiddenWish + w.id, games = st.games + g) }
-        done(w.title)
+        done(g.id, w.title)
     }
 
     fun playOther(e: Catalogue.Entry) {
@@ -318,7 +367,7 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
             addedAt = today(), order = System.currentTimeMillis(),
         )
         vm.update { st -> st.copy(games = st.games + g) }
-        done(e.title)
+        done(g.id, e.title)
     }
 
     // Random pick: from the backlog games showing (this platform, or everything / search),
@@ -482,12 +531,15 @@ private fun SourcePickSheet(vm: BacklogViewModel, source: GameSource, matcher: P
             ?: s.devices.firstOrNull { it.name.contains("phone", ignoreCase = true) }?.id
             ?: s.devices.first().id
     }
+    // The game the THIS WEEK'S SOURCE card shows for this source.
+    fun picked(st: AppState, id: String) =
+        st.copy(sourceTurns = st.sourceTurns.copy(games = st.sourceTurns.games + (sourceKey(source.name) to id)))
     fun done(title: String) {
         vm.showToast("NOW PLAYING\n$title")
         onDismiss()
     }
     fun play(g: Game) {
-        vm.update { st -> st.copy(games = st.games.map { if (it.id == g.id) it.copy(status = "playing") else it }) }
+        vm.update { st -> picked(st.copy(games = st.games.map { if (it.id == g.id) it.copy(status = "playing") else it }), g.id) }
         done(g.title)
     }
     fun play(w: WishItem) {
@@ -497,7 +549,7 @@ private fun SourcePickSheet(vm: BacklogViewModel, source: GameSource, matcher: P
             est = if (w.hours > 0) w.hours else 0.0, estSource = if (w.hours > 0) "hltb" else "",
             addedAt = today(), order = System.currentTimeMillis(), source = source.name,
         )
-        vm.update { st -> st.copy(hiddenWish = st.hiddenWish + w.id, games = st.games + g) }
+        vm.update { st -> picked(st.copy(hiddenWish = st.hiddenWish + w.id, games = st.games + g), g.id) }
         done(w.title)
     }
 
@@ -669,6 +721,59 @@ private fun NowTile(
                 Modifier.weight(1f), kind = BtnKind.B, onClick = onResume,
             )
             PixelButton("BEATEN IT", Modifier.weight(1f), onClick = onBeaten)
+        }
+    }
+}
+
+/** Choose the game to play in an emulator: one you're already playing, or a new one from a system it plays. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmuPickSheet(vm: BacklogViewModel, emulator: Device, matcher: Platforms.Matcher, onDismiss: () -> Unit) {
+    val s = vm.state
+    val known = remember(emulator, s.platforms, s.emulators) { platformsOf(s, emulator.id, matcher) }
+    val platforms = known.ifEmpty { s.platforms }
+    val playing = remember(s.games, known) { s.games.filter { it.status == "playing" && matcher.of(it, s) in known } }
+    var platform by remember { mutableStateOf(platforms.singleOrNull().takeIf { playing.isEmpty() }) }
+    fun use(id: String) = vm.update { it.copy(emuTurns = it.emuTurns.copy(games = it.emuTurns.games + (emulator.id to id))) }
+
+    platform?.let { p ->
+        PlatformPickSheet(vm, p, matcher, onPicked = ::use, onDismiss = onDismiss)
+        return
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BQ.Shell2, contentColor = BQ.Ink,
+    ) {
+        LazyColumn(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { SectionTitle("GAME FOR ${emulator.name.uppercase()}") }
+            if (playing.isNotEmpty()) {
+                item { Hint("Already playing") }
+                items(playing, key = { "g:" + it.id }) { g ->
+                    PickRow(g.title, g.platform.ifBlank { deviceName(s, g.device) }) { use(g.id); onDismiss() }
+                }
+            }
+            item {
+                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Hint(
+                        if (known.isEmpty()) "I don't know what this one plays, so here are all your systems. You can type its own in the Emulators tab."
+                        else "Or choose a system, then a game",
+                    )
+                    if (platforms.size > 1) PixelButton("RANDOM SYSTEM", Modifier.fillMaxWidth(), kind = BtnKind.B) { platform = platforms.random() }
+                }
+            }
+            items(platforms, key = { "p:$it" }) { p ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(BQ.Shell).clickable { platform = p }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    Text(p, Modifier.weight(1f), color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("GAMES ›", color = BQ.B, fontFamily = BQ.Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+            item { PixelButton("CLOSE", onClick = onDismiss) }
         }
     }
 }

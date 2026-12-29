@@ -53,7 +53,11 @@ import com.backlogquest.app.data.newId
 import com.backlogquest.app.data.normTitle
 import com.backlogquest.app.data.today
 import com.backlogquest.app.data.totals
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.backlogquest.app.data.DiscoverWishes
+import com.backlogquest.app.data.GameStore
 import com.backlogquest.app.discover.Consoles
+import com.backlogquest.app.discover.ShelfViewModel
 import com.backlogquest.app.discover.Game as DiscoverGame
 import kotlinx.coroutines.delay
 
@@ -109,6 +113,14 @@ fun BacklogApp(vm: BacklogViewModel) {
         vm.requestedTab?.let { name -> Tab.entries.firstOrNull { it.name == name }?.let { tab = it }; vm.requestedTab = null }
     }
 
+    // New games from Discover's sources go on the wishlist, and so into Now.
+    val shelf: ShelfViewModel = viewModel()
+    LaunchedEffect(vm.loaded) {
+        if (vm.loaded) shelf.keepWishlist(vm::addDiscover) { n ->
+            vm.showToast("ADDED TO WISHLIST\n${"%,d".format(n)} game${if (n == 1) "" else "s"} from Discover")
+        }
+    }
+
     /** Copies a Discover game into your backlog and opens it so you can pick the device. */
     val addFromDiscover: (DiscoverGame) -> Unit = { found ->
         val s = vm.state
@@ -126,10 +138,11 @@ fun BacklogApp(vm: BacklogViewModel) {
                 desc = found.description.take(400),
                 cover = found.artwork.orEmpty(),
                 platform = Consoles.all.firstOrNull { it.id == console }?.name ?: console,
-                source = "Discover",
+                source = shelf.graph.registry.providers.firstOrNull { it.id == found.provider }?.let { sourceName(it.name) } ?: "Discover",
                 addedAt = today(), order = System.currentTimeMillis(),
             )
-            vm.update { it.copy(games = it.games + game) }
+            // It's on the backlog now, so it comes off the wishlist.
+            vm.update { it.copy(games = it.games + game, hiddenWish = it.hiddenWish + DiscoverWishes.wishId(found)) }
             vm.showToast("ADDED TO BACKLOG\n${game.title}")
             editing = EditTarget.Existing(game.id)
         }
@@ -185,6 +198,7 @@ fun BacklogApp(vm: BacklogViewModel) {
     editing?.let { target -> EditSheet(vm, target, onDismiss = { editing = null }) }
     wishOpen?.let { id -> WishSheet(vm, id, onDismiss = { wishOpen = null }) }
     // Opened from Games → Wishlist, or by sharing a page to the app from a browser.
+    vm.gogLink?.let { link -> StoreImportDialog(vm, GameStore.GOG, link) { vm.gogLink = null } }
     vm.webImport?.let { address -> WebImportSheet(vm, address, onDismiss = { vm.webImport = null }) }
     if (vm.csvImportOpen) CsvImportSheet(vm) { vm.csvImportOpen = false }
     if (vm.duplicatesOpen) DuplicatesSheet(vm) { vm.duplicatesOpen = false }

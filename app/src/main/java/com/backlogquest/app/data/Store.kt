@@ -58,6 +58,7 @@ object Store {
         o.put("igdbClientId", s.igdbClientId).put("igdbSecret", s.igdbSecret)
         o.put("igdbToken", s.igdbToken).put("igdbTokenExpires", s.igdbTokenExpires)
         o.put("releaseReminders", s.releaseReminders).put("releaseWatch", releaseWatchTo(s.releaseWatch))
+        o.put("turns", s.turns.toJson()).put("sourceTurns", s.sourceTurns.toJson()).put("emuTurns", s.emuTurns.toJson())
         o.put("steamKey", s.steamKey)
         o.put("steamProfile", s.steamProfile)
         o.put("achTotals", JSONObject().apply { s.achTotals.forEach { (k, v) -> put(k, v) } })
@@ -116,6 +117,9 @@ object Store {
                 igdbTokenExpires = o.optLong("igdbTokenExpires", 0),
                 releaseReminders = o.optBoolean("releaseReminders", true),
                 releaseWatch = releaseWatchFrom(o.optJSONArray("releaseWatch")),
+                turns = DeviceTurns.from(o.optJSONObject("turns")),
+                sourceTurns = DeviceTurns.from(o.optJSONObject("sourceTurns")),
+                emuTurns = DeviceTurns.from(o.optJSONObject("emuTurns")),
                 steamKey = o.str("steamKey"),
                 steamProfile = o.str("steamProfile"),
                 achTotals = o.optJSONObject("achTotals")?.let { a ->

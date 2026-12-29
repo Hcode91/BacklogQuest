@@ -56,6 +56,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         intent.action = Intent.ACTION_MAIN
+        // GOG's page after signing in, on the way back from the browser.
+        if (text.orEmpty().contains("embed.gog.com/on_login_success")) {
+            vm.gogLink = text
+            return
+        }
         val url = WebImport.firstUrl(text)
         if (url == null) vm.showToast("NO LINK FOUND\nShare a web page to add its games") else vm.webImport = url
     }

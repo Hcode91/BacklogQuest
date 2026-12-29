@@ -130,6 +130,7 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             // Screenshots while you play (Setup → Screenshots), named after this game.
             Capture.begin(getApplication(), pkg, g.title)
             Shortcuts.played(getApplication(), gameId)
+            update { it.copy(emuTurns = it.emuTurns.usedToday(l, today())) }
             updateIconMenu()
             sessionPrefs.edit()
                 .putString("game", gameId).putString("pkg", pkg).putLong("start", System.currentTimeMillis())
@@ -308,6 +309,9 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
      */
     var webImport by mutableStateOf<String?>(null)
 
+    /** The page GOG sent your browser to after signing in, when you share it here. */
+    var gogLink by mutableStateOf<String?>(null)
+
     /** Adds games found on a web page. Unlike a CSV, they join a list of the same name rather than replacing it. */
     fun importWeb(source: String, name: String, games: List<WebGame>) {
         val added = games.map { CsvGame(WebImport.gameId(it.url), it.title, it.url, it.genres) }
@@ -410,6 +414,40 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                     "$platform list: ${"%,d".format(new)} new, ${"%,d".format(had)} left alone"
             }
         }
+    }
+
+    /** Discover games that have been on the wishlist; null until they're read. */
+    private var discoverSeen: Set<String>? = null
+
+    /** Adds new games from Discover's sources (by source name) to your wishlist. Returns how many. */
+    suspend fun addDiscover(found: List<Pair<String, List<com.backlogquest.app.discover.Game>>>): Int {
+        val seen = discoverSeen ?: withContext(saver) { DiscoverWishes.loadSeen(dir) }.also { discoverSeen = it }
+        val lists = csvLists
+        val file = fileRef
+        val s = state
+        val matcher = Platforms.Matcher(s.platforms)
+        val adds = withContext(Dispatchers.Default) {
+            // From the lists themselves: [ref] may still be catching up with the last change.
+            DiscoverWishes.pick(
+                found, WishImport.wishItems(lists) + file.wishlist, s.hiddenWish, Duplicates.libraryTitles(s, file), seen, matcher,
+            )
+        }
+        if (adds.isEmpty()) return 0
+        csvLists = DiscoverWishes.join(csvLists, adds, matcher)
+        wishImages.putAll(adds.filter { it.image.isNotBlank() && it.game.id !in wishImages }.associate { it.game.id to it.image })
+        rebuildRef()
+        saveImports()
+        val all = (discoverSeen ?: seen) + adds.map { it.game.id }
+        discoverSeen = all
+        // After the lists, so a game is never noted as added without being saved.
+        viewModelScope.launch(saver) { DiscoverWishes.saveSeen(dir, all) }
+        return adds.distinctBy { it.game.id }.size
+    }
+
+    /** Lets Discover games you've removed from the wishlist be added again. */
+    fun forgetDiscoverSeen() {
+        discoverSeen = emptySet()
+        viewModelScope.launch(saver) { DiscoverWishes.saveSeen(dir, emptySet()) }
     }
 
     fun removeGameList(platform: String) = changeGameList {

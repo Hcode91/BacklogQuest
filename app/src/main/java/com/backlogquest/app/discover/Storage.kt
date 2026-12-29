@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.*
 @Entity(tableName = "games")
 data class StoredGame(@PrimaryKey val id: String, val provider: String, val json: String, val favorite: Boolean = false, val viewed: Long = 0, val cachedAt: Long = 0)
 data class ProviderCount(val provider: String, val games: Int)
+/** What a source has saved, and when it was last added to. */
+data class ProviderSaved(val provider: String, val games: Int, val saved: Long)
 @Entity(tableName = "catalogue_snapshots")
 data class CatalogueSnapshot(@PrimaryKey val provider: String, val fetchedAt: Long, val nextPage: Int? = null, val total: Int? = null)
 @Entity(tableName = "downloads")
@@ -21,6 +23,8 @@ interface ShelfDao {
     @Query("SELECT * FROM games WHERE id = :id") suspend fun game(id: String): StoredGame?
     /** How many saved catalogue games each source has, for the Spin tab. */
     @Query("SELECT provider, COUNT(*) AS games FROM games WHERE cachedAt > 0 GROUP BY provider") suspend fun cachedCounts(): List<ProviderCount>
+    /** What each source has saved, again whenever that changes. */
+    @Query("SELECT provider, COUNT(*) AS games, MAX(cachedAt) AS saved FROM games WHERE cachedAt > 0 GROUP BY provider") fun saved(): Flow<List<ProviderSaved>>
     /** Up to [limit] saved catalogue games from the given sources, in random order. */
     @Query("SELECT * FROM games WHERE cachedAt > 0 AND provider IN (:providers) ORDER BY RANDOM() LIMIT :limit") suspend fun randomCached(providers: List<String>, limit: Int): List<StoredGame>
     @Upsert suspend fun put(game: StoredGame)

@@ -539,9 +539,13 @@ private fun WhereFrom(
     val sources: List<Source> = remember(s, vm.ref, wishes.size, disabled) {
         val devices = s.devices.filter { backlogPool(s, it.id).isNotEmpty() }.map { Source.OnDevice(it) }
         val wishlist = if (wishes.isNotEmpty()) listOf(Source.Wishlist) else emptyList()
-        val mine = WishImport.sources(vm.ref.wishlist, s.hiddenWish).map { (name, games) -> Source.Mine(name, games) }
         val catalogues = shelf.graph.registry.providers.filter { it.id !in disabled }
             .groupBy { sourceName(it.name) }.map { (name, group) -> Source.Catalogue(name, group) }
+        // A Discover source's games are on your wishlist too; it only gets one place on the wheel.
+        val fromDiscover = com.backlogquest.app.data.DiscoverWishes.only(vm.csvLists)
+        val onWheel = catalogues.map { it.label.lowercase() }.filter { it in fromDiscover }.toSet()
+        val mine = WishImport.sources(vm.ref.wishlist, s.hiddenWish).filter { it.first.lowercase() !in onWheel }
+            .map { (name, games) -> Source.Mine(name, games) }
         devices + wishlist + mine + catalogues
     }
     fun usable(src: Source) = src !is Source.OnDevice || (rot[src.device.id]?.cool ?: 0) == 0

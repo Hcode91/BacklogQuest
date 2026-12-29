@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.imageLoader
 import com.backlogquest.app.data.BacklogViewModel
+import com.backlogquest.app.data.DiscoverWishes
 import com.backlogquest.app.data.WishItem
 import com.backlogquest.app.discover.Consoles
 import com.backlogquest.app.discover.DownloadRecord
@@ -160,7 +161,7 @@ fun DiscoverScreen(
                         place == DiscoverNav.SEARCH -> SearchScreen(vm, nav)
                         place == DiscoverNav.SAVED -> SavedScreen(vm, nav)
                         place == DiscoverNav.DOWNLOADS -> DownloadsScreen(vm)
-                        place == DiscoverNav.SETTINGS -> DiscoverSettingsScreen(vm)
+                        place == DiscoverNav.SETTINGS -> DiscoverSettingsScreen(vm, bq)
                         place.startsWith("console/") -> SourcesScreen(place.removePrefix("console/"), vm, nav)
                         place.startsWith("catalogue/") -> {
                             val (console, provider) = place.removePrefix("catalogue/").split("/", limit = 2)
@@ -236,7 +237,11 @@ private val gridPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, 
 @Composable
 private fun HomeScreen(vm: ShelfViewModel, nav: DiscoverNav, bq: BacklogViewModel) {
     val recent by vm.recent.collectAsStateWithLifecycle()
-    val mine = remember(bq.ref, bq.state.hiddenWish) { bq.mySources() }
+    // Without the lists made from Discover's own sources, which are already below.
+    val mine = remember(bq.ref, bq.state.hiddenWish, bq.csvLists) {
+        val own = DiscoverWishes.only(bq.csvLists)
+        bq.mySources().filter { it.first.lowercase() !in own }
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(148.dp),
         contentPadding = gridPadding,
@@ -264,7 +269,7 @@ private fun HomeScreen(vm: ShelfViewModel, nav: DiscoverNav, bq: BacklogViewMode
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PixelButton("IMPORT CSV") { bq.csvImportOpen = true }
                     PixelButton("IMPORT FROM WEB") { bq.webImport = "" }
-                    if (mine.isNotEmpty()) PixelButton("FIND DUPLICATES") { bq.duplicatesOpen = true }
+                    if (bq.csvLists.isNotEmpty()) PixelButton("FIND DUPLICATES") { bq.duplicatesOpen = true }
                 }
             }
         }
@@ -582,7 +587,8 @@ private fun DownloadsScreen(vm: ShelfViewModel) {
 }
 
 @Composable
-private fun DiscoverSettingsScreen(vm: ShelfViewModel) {
+private fun DiscoverSettingsScreen(vm: ShelfViewModel, bq: BacklogViewModel) {
+    val wishlist by vm.wishlist.collectAsStateWithLifecycle()
     val public by vm.publicDownloads.collectAsStateWithLifecycle()
     val disabled by vm.disabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -597,6 +603,17 @@ private fun DiscoverSettingsScreen(vm: ShelfViewModel) {
                 } else {
                     Hint("On this Android version files go to app storage. Use Save a copy in Downloads to put a file anywhere.")
                 }
+            }
+        }
+        item {
+            Panel {
+                SectionTitle("WISHLIST")
+                ToggleRow("Add games to my wishlist", wishlist) { on ->
+                    if (on) bq.forgetDiscoverSeen()
+                    vm.setWishlist(on)
+                }
+                Hint("Games from the sources switched on below go on your wishlist, and so into Now, by themselves. Games you already have are skipped, and ones you remove stay off unless you switch this off and on again.")
+                Hint("RPGMaker.net and Internet Archive come in pages: the first is added, then more as you load them. To take a whole source off, use Games > Import CSV > Already imported.")
             }
         }
         item {
