@@ -11,6 +11,7 @@ class EmuSystemsTest {
         assertEquals("eden", EmuSystems.find("Whatever", "dev.eden.eden_emulator")?.key)
         assertEquals("dolphin", EmuSystems.find("", "org.dolphinemu.dolphinemu")?.key)
         assertEquals("xendroid", EmuSystems.find("", "xendroid.compose")?.key)
+        assertEquals("bracken360", EmuSystems.find("", "com.hcode91.bracken360")?.key)
     }
 
     @Test fun packagePrefixNeedsWholeSegment() {

@@ -154,6 +154,10 @@ object Emulators {
             "xendroid", "XenDroid", listOf("xendroid.compose/.EmulatorHostActivity"), EmuInput.FILE, listOf("xbox 360"),
         ) { i, _, uri -> i.data = uri },
         Emulator(
+            "bracken360", "Bracken360", listOf("com.hcode91.bracken360/xendroid.compose.EmulatorHostActivity"), EmuInput.FILE,
+            listOf("xbox 360", "xbox live indie", "xna", "xblig"),
+        ) { i, _, uri -> i.data = uri },
+        Emulator(
             "j2me", "J2ME Loader", listOf("ru.playsoftware.j2meloader/.MainActivity"), EmuInput.FILE, listOf("j2me", "java"),
         ) { i, _, uri -> i.data = uri },
         Emulator(

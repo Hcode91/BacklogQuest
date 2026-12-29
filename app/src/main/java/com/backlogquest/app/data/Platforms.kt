@@ -430,7 +430,8 @@ object Platforms {
         ),
         group(
             "Microsoft",
-            "Xbox 360" to listOf("XenDroid"),
+            "Xbox 360" to listOf("XenDroid", "Bracken360"),
+            "Xbox Live Indie Games" to listOf("Bracken360"),
         ),
         group(
             "Sega",

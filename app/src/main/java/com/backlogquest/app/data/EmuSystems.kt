@@ -175,6 +175,11 @@ object EmuSystems {
             listOf("Based on shadPS4.", "Needs a Turnip driver on Snapdragon phones."),
         ),
         Info("xendroid", listOf("XenDroid"), listOf("xendroid"), "Microsoft Xbox 360 (experimental)", listOf("Based on Xenia Edge.")),
+        Info(
+            "bracken360", listOf("Bracken360"), listOf("com.hcode91.bracken360"),
+            "Microsoft Xbox 360 and Xbox Live Indie Games (experimental)",
+            listOf("Based on Xendroid+ and Xenia Edge.", "Indie games (XNA) need the console's XNA launcher and its title update, added once in the app."),
+        ),
         Info("j2me", listOf("J2ME Loader"), listOf("ru.playsoftware.j2meloader"), "Java (J2ME) phone games"),
         Info(
             "pocketouya", listOf("PocketRelic", "PocketMicro", "PocketOuya"), listOf("com.hcode91.pocketrelic", "com.hcode91.pocketmicro"),
