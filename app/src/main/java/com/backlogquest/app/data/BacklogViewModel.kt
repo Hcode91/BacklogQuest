@@ -387,33 +387,82 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A picked JSON file, and the platform its games are for. */
+    class ListFile(val uri: android.net.Uri, val name: String, val platform: String)
+
+    /** Which platform a name means: one of yours, or a new one. */
+    fun resolvePlatform(name: String): Platforms.Resolved = Platforms.resolve(
+        name, state.platforms, runCatching { Catalogue.index(getApplication<Application>()).second.keys }.getOrDefault(emptySet()),
+    )
+
+    /** The files picked, with the platform in each one's name, or else [otherwise]. */
+    suspend fun listFiles(uris: List<android.net.Uri>, otherwise: String): List<ListFile> = withContext(Dispatchers.IO) {
+        uris.map { uri ->
+            val name = GameLists.nameOf(getApplication(), uri)
+            ListFile(uri, name.ifBlank { "Your file" }, WishImport.platformInListName(name)?.let { resolvePlatform(it).name } ?: otherwise)
+        }
+    }
+
     /**
-     * Adds the games in a JSON file that [platform] doesn't have yet; the ones already listed are left alone.
-     * With [wishlist], the file's games go on your wishlist too, except ones you already have.
+     * Adds the games in JSON files that each one's platform doesn't have yet; the ones already listed are left
+     * alone. A platform you don't have is added to yours. With [wishlist], the files' games go on your wishlist
+     * too, except ones you already have.
      */
-    fun addGameList(platform: String, uri: android.net.Uri, wishlist: Boolean) {
-        val names = state.platforms
-        changeGameList {
-            val app = getApplication<Application>()
-            val (name, games) = GameLists.open(app, uri)
-            val builtIn = Catalogue.nameFor(platform, Catalogue.index(app).second.keys, Platforms.Matcher(names))
-                ?.let { Catalogue.games(app, it) }.orEmpty()
-            val new = GameLists.add(dir, platform, name, games, builtIn, today())
-            val had = games.size - new
-            val listed = if (new == 0) "NOTHING NEW\nAll ${"%,d".format(had)} games are already in the $platform list"
-            else "ADDED ${"%,d".format(new)} NEW GAMES\n$platform" + if (had > 0) " · ${"%,d".format(had)} already there, left alone" else ""
-            if (!wishlist) listed else {
-                val matcher = Platforms.Matcher(names)
-                val wish = GameLists.forWishlist(games, platform, ref.wishlist, state.hiddenWish, Duplicates.libraryTitles(state, ref), matcher)
-                if (wish.isNotEmpty()) withContext(Dispatchers.Main) {
-                    csvLists = GameLists.addToWishlist(csvLists, wish, platform, name, matcher)
-                    rebuildRef()
-                    saveLists()
+    fun addGameLists(files: List<ListFile>, wishlist: Boolean) = changeGameList {
+        val app = getApplication<Application>()
+        val done = ArrayList<String>()
+        val failed = ArrayList<String>()
+        var total = 0
+        var wished = 0
+        var had = 0
+        for (f in files) {
+            try {
+                val (name, games) = GameLists.open(app, f.uri)
+                val to = resolvePlatform(f.platform)
+                val platform = to.name
+                // Only once the file has turned out to be a list of games.
+                if (to.isNew) withContext(Dispatchers.Main) {
+                    update { s -> if (platform in s.platforms) s else s.copy(platforms = s.platforms + platform) }
                 }
-                "WISHLIST: ${"%,d".format(wish.size)} ADDED\n${"%,d".format(games.size - wish.size)} skipped, as you have them\n" +
-                    "$platform list: ${"%,d".format(new)} new, ${"%,d".format(had)} left alone"
+                val matcher = Platforms.Matcher(state.platforms)
+                val builtIn = Catalogue.nameFor(platform, Catalogue.index(app).second.keys, matcher)
+                    ?.let { Catalogue.games(app, it) }.orEmpty()
+                val new = GameLists.add(dir, platform, name, games, builtIn, today())
+                total += new
+                had += games.size - new
+                if (wishlist) {
+                    // From the lists themselves: [ref] may not have the last file's games yet.
+                    val now = WishImport.wishItems(csvLists) + fileRef.wishlist
+                    val wish = GameLists.forWishlist(games, platform, now, state.hiddenWish, Duplicates.libraryTitles(state, ref), matcher)
+                    wished += wish.size
+                    if (wish.isNotEmpty()) withContext(Dispatchers.Main) {
+                        csvLists = GameLists.addToWishlist(csvLists, wish, platform, name, matcher)
+                        rebuildRef()
+                        saveLists()
+                    }
+                }
+                done += platform + if (to.isNew) " (new platform)" else ""
+            } catch (e: GameLists.ListError) {
+                failed += "${f.name}: ${e.message}"
             }
         }
+        fun n(i: Int) = "%,d".format(i)
+        listOfNotNull(
+            if (done.isEmpty()) null else (if (total == 0) "NOTHING NEW" else "ADDED ${n(total)} NEW GAME${if (total == 1) "" else "S"}") + "\n" +
+                done.distinct().let { d -> d.take(4).joinToString(", ") + if (d.size > 4) " and ${d.size - 4} more" else "" } +
+                if (had > 0) " · ${n(had)} already there, left alone" else "",
+            if (wishlist && done.isNotEmpty()) "Wishlist: ${n(wished)} added" else null,
+            failed.takeIf { it.isNotEmpty() }?.joinToString("\n"),
+        ).joinToString("\n")
+    }
+
+    fun removeGameList(platform: String) = changeGameList {
+        GameLists.remove(dir, platform)
+        "LIST REMOVED\n$platform"
+    }
+
+    init {
+        viewModelScope.launch { gameLists = withContext(Dispatchers.IO) { GameLists.all(dir) } }
     }
 
     /** Discover games that have been on the wishlist; null until they're read. */
@@ -448,15 +497,6 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetDiscoverSeen() {
         discoverSeen = emptySet()
         viewModelScope.launch(saver) { DiscoverWishes.saveSeen(dir, emptySet()) }
-    }
-
-    fun removeGameList(platform: String) = changeGameList {
-        GameLists.remove(dir, platform)
-        "LIST REMOVED\n$platform"
-    }
-
-    init {
-        viewModelScope.launch { gameLists = withContext(Dispatchers.IO) { GameLists.all(dir) } }
     }
 
     /** The source games added from the All games tab are listed under. */
@@ -960,7 +1000,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         val s = state
         val steam = AchievementTotals.canReadSteam(s)
         val retro = AchievementTotals.canReadRetro(s)
-        val psn = AchievementTotals.canReadPsn(s)
+        val account = psnStatus
+        val psn = account != PsnAccount.Status.NONE || AchievementTotals.canReadPsn(s)
         if (!steam && !retro && !psn) {
             if (!quiet) achMessage = "Add your Steam, RetroAchievements or PSN details in Setup → Achievements first."
             return
@@ -981,7 +1022,17 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (psn) {
                 try {
-                    found[Achievements.PSN] = AchievementTotals.psn(getApplication(), s)
+                    found[Achievements.PSN] = when (account) {
+                        PsnAccount.Status.CONNECTED -> PsnAccount.total(getApplication())
+                        // Not PSNProfiles instead: the count would jump about.
+                        PsnAccount.Status.EXPIRED -> throw PsnAccount.Expired()
+                        PsnAccount.Status.NONE -> AchievementTotals.psn(getApplication(), s)
+                    }
+                    if (account == PsnAccount.Status.CONNECTED) tickPsn()
+                } catch (e: PsnAccount.Expired) {
+                    problems += e.message.orEmpty()
+                } catch (e: PsnAccount.PsnError) {
+                    problems += e.message.orEmpty()
                 } catch (e: AchievementTotals.TotalsError) {
                     problems += e.message ?: "PlayStation trophies couldn't be read."
                 } catch (e: Exception) {
@@ -1005,6 +1056,44 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                     .joinToString(" ")
             }
             achBusy = false
+            psnStatus = PsnAccount.status(getApplication())
+        }
+    }
+
+    /** Whether your PlayStation account is connected for trophies. */
+    var psnStatus by mutableStateOf(PsnAccount.status(app))
+        private set
+
+    /** Brings the trophies of PlayStation games you're playing up to date. */
+    private suspend fun tickPsn() {
+        val playing = state.games.filter { it.status == "playing" && it.achSource == Achievements.PSN && it.achievements.isNotEmpty() }.take(20)
+        for (g in playing) {
+            val on = g.platform.ifBlank { deviceName(state, g.device) }
+            // The count is what matters here; a game that can't be read is tried again tomorrow.
+            val list = try { PsnAccount.trophies(getApplication(), g.title, on)?.list } catch (e: PsnAccount.PsnError) { return } ?: continue
+            update { s -> s.copy(games = s.games.map { if (it.id == g.id) it.copy(achievements = Achievements.mergeEarned(it.achievements, list)) else it }) }
+        }
+    }
+
+    /** Connects your PlayStation account with the code from its code page. Returns what went wrong, or null. */
+    suspend fun connectPsn(code: String): String? = try {
+        PsnAccount.connect(getApplication(), code)
+        psnStatus = PsnAccount.status(getApplication())
+        showToast("PLAYSTATION CONNECTED\nCounting your trophies")
+        refreshAchievementTotals()
+        null
+    } catch (e: ImportError) {
+        e.message
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "Couldn't connect to PlayStation. Check your connection and try again."
+    }
+
+    fun disconnectPsn() {
+        viewModelScope.launch {
+            PsnAccount.disconnect(getApplication())
+            psnStatus = PsnAccount.Status.NONE
         }
     }
 

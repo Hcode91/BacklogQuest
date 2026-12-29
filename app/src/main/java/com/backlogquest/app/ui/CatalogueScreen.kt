@@ -127,6 +127,7 @@ fun CatalogueScreen(vm: BacklogViewModel) {
                         ": arcade boards like NAOMI, and the cartridges, discs and tapes of consoles, computers and " +
                         "PocketPlug machines; the \"x in 1\" units list the games in their own menus. Phones, Ouya, ScummVM and others come from their own lists, and you can add your own to any platform from a JSON file. Tap a game to look it up.",
                 )
+                AddJsonLists(vm, "", Modifier.fillMaxWidth())
                 if (choice == null) {
                     Panel {
                         Hint(

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.backlogquest.app.data.ACHIEVEMENTS
 import com.backlogquest.app.data.AchievementTotals
+import com.backlogquest.app.data.PsnAccount
 import com.backlogquest.app.data.fmtDate
 import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.allDone
@@ -97,8 +98,11 @@ private fun AchievementsPanel(vm: BacklogViewModel) {
             )
         }
         Hint(
-            "Uses the details in Setup → Achievements. PlayStation comes from your public PSNProfiles page, " +
-                "so update your profile there first if it looks behind. Xbox can't be read as a whole account.",
+            when (vm.psnStatus) {
+                PsnAccount.Status.CONNECTED -> "PlayStation comes straight from your account. "
+                PsnAccount.Status.EXPIRED -> "Your PlayStation sign-in has run out, so its count is from last time. Connect again in Setup → Achievements. "
+                PsnAccount.Status.NONE -> "PlayStation comes from your public PSNProfiles page, so it can be behind. Connect your account in Setup → Achievements to fix that. "
+            } + "Xbox can't be read as a whole account.",
         )
     }
 }

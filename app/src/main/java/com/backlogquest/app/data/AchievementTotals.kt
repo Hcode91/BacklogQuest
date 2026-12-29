@@ -22,8 +22,8 @@ class AchSummary(val parts: List<AchPart>) {
  * Every achievement you've earned, not just in the games listed in this app.
  *
  * - Steam and RetroAchievements are read from your whole account (needs the keys in Setup).
- * - PlayStation is read from your public PSNProfiles page (needs your PSN ID in Setup),
- *   so it's as up to date as your profile is on that site.
+ * - PlayStation is read from your account when it's connected ([PsnAccount]), else from your
+ *   public PSNProfiles page (needs your PSN ID in Setup).
  * - Xbox has no way to read an account, so it counts the achievements you've
  *   ticked on games in this app.
  */

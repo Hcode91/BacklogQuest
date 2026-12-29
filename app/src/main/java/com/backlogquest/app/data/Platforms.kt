@@ -1007,6 +1007,14 @@ object Platforms {
         "Java phone games" to listOf("j2me", "java", "java me"),
         "Windows PC" to listOf("pc", "windows", "steam", "epic", "gog", "steam deck", "pc (microsoft windows)", "win"),
         "DOS PC" to listOf("dos", "ms-dos"),
+        "Windows 9x PC" to listOf("windows 95", "windows 98"),
+        "NEC PC-9801" to listOf("pc-98", "nec pc-98", "pc98"),
+        "Symbian phones" to listOf("symbian"),
+        "GP2X (F100 / F200)" to listOf("gp2x"),
+        "VideoNow discs" to listOf("videonow"),
+        "BBC Micro (Model A / B / B+)" to listOf("bbc micro"),
+        "Radofin 1292 / 1392 APVS" to listOf("1292 advanced programmable video system"),
+        "APF M-1000 / MP1000" to listOf("apf mp1000/imagination machine", "apf mp1000", "apf m1000"),
         "Commodore Amiga" to listOf("amiga"),
         "Commodore 64" to listOf("c64", "commodore c64/128/max", "c64/128"),
         "Amiga CD32" to listOf("cd32"),
@@ -1018,6 +1026,33 @@ object Platforms {
         "RPG Maker" to listOf("rpg maker 2000", "rpg maker 2003", "rpg maker xp", "rpg maker vx", "rpg maker vx ace", "rpg maker mv", "rpg maker mz", "rpgmaker"),
         "Flash games" to listOf("flash", "swf", "adobe flash"),
     )
+
+    /** Makers' names people put in front of a machine's, or leave off. */
+    private val MAKERS = setOf(
+        "sega", "nintendo", "sony", "microsoft", "atari", "commodore", "bandai", "casio", "nec", "fujitsu", "sharp", "snk",
+        "mattel", "coleco", "emerson", "epoch", "vtech", "tapwave", "zapit", "entex", "leapfrog", "sinclair", "amstrad", "acorn", "nokia", "watara",
+    )
+
+    /** The platform a list is for: [name] as it should be saved, and whether it's one you don't have yet. */
+    class Resolved(val name: String, val isNew: Boolean)
+
+    /**
+     * Matches a platform's name from a file to one of [mine], however it's written ("Genesis", "Sega 32X"). Failing
+     * that it's new, under the name the app already uses for it ([known] has more of those) or else as it's written.
+     */
+    fun resolve(name: String, mine: List<String>, known: Collection<String> = emptyList()): Resolved {
+        val text = name.trim().replace(Regex("\\s+"), " ")
+        fun find(all: Collection<String>): String? {
+            val m = Matcher(all.toList())
+            m.of(text)?.let { return it }
+            val first = text.substringBefore(' ').lowercase()
+            if (first in MAKERS && ' ' in text) m.of(text.substringAfter(' '))?.let { return it }
+            // "Playdia" for "Bandai Playdia", as long as only one fits.
+            return all.filter { it.substringBefore(' ').lowercase() in MAKERS && ' ' in it && norm(it.substringAfter(' ')) == norm(text) }.singleOrNull()
+        }
+        find(mine)?.let { return Resolved(it, false) }
+        return Resolved(find(defaultNames) ?: find(known) ?: text, true)
+    }
 
     /** Lowercase letters and digits only. */
     fun norm(s: String): String = buildString { s.lowercase().forEach { if (it.isLetterOrDigit()) append(it) } }

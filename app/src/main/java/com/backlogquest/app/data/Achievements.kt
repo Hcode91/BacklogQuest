@@ -12,7 +12,7 @@ import org.json.JSONObject
  *
  * - Steam: Steam's public store search and community achievement pages.
  * - RetroAchievements: the official RA web API (needs your username + API key).
- * - PlayStation: PSNProfiles; Xbox: TrueAchievements. These two only work in a
+ * - PlayStation: your own account when connected ([PsnAccount]), else PSNProfiles; Xbox: TrueAchievements. These two only work in a
  *   real browser, so they're read with an invisible one ([PageReader]).
  */
 object Achievements {
@@ -23,6 +23,8 @@ object Achievements {
     /** PocketPlug's own achievements, read from the PocketPlug app on this phone. */
     const val POCKETPLUG = "PocketPlug"
     val SOURCES = listOf(STEAM, RA, PSN, XBOX, POCKETPLUG)
+    /** What a source is called on screen. */
+    fun label(source: String) = if (source == PSN) "PlayStation" else source
     private val PP_URI = android.net.Uri.parse("content://com.hcode91.pocketplug.achievements/achievements")
 
     /** The PocketPlug machine a game is on (from its platform or device), or null. */
@@ -69,7 +71,14 @@ object Achievements {
         when (source) {
             STEAM -> steam(ctx, title, s)
             RA -> retro(title, platform, s)
-            PSN -> psnProfiles(ctx, title, platform)
+            // Games you've started come from your own account, when it's connected; PSNProfiles has the rest.
+            PSN -> (if (PsnAccount.status(ctx) == PsnAccount.Status.CONNECTED) try {
+                PsnAccount.trophies(ctx, title, platform)
+            } catch (e: PsnAccount.Expired) {
+                null
+            } catch (e: PsnAccount.PsnError) {
+                throw AchError(e.message ?: "PlayStation couldn't be reached.")
+            } else null) ?: psnProfiles(ctx, title, platform)
             XBOX -> trueAchievements(ctx, title, TA_SITE)
             POCKETPLUG -> Found(title, Platforms.pocketPlugSets[platform]?.let { pocketPlug(ctx, it) }
                 ?: throw AchError("Not a PocketPlug machine."))

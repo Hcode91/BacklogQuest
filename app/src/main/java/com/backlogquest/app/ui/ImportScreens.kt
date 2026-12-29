@@ -97,8 +97,7 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, link: String? = nu
     fun useLink(text: String) {
         val code = signIn.resultFromCopied(text)
         if (code != null) onResult(code)
-        else if (store == GameStore.PLAYSTATION) stuck = "There's no code in that. It's 64 letters and numbers, after \"npsso\". " +
-            "If the page showed an error instead, sign in at step 1 and open it again."
+        else if (store == GameStore.PLAYSTATION) stuck = NO_PSN_CODE
         else stuck = "That isn't the right link yet. It starts with embed.gog.com/on_login_success and has a code in it. " +
             "Finish signing in, then copy the address from the top of the browser."
     }
@@ -165,16 +164,51 @@ fun StoreImportDialog(vm: BacklogViewModel, store: GameStore, link: String? = nu
     }
 }
 
+/** Connects your PlayStation account, so trophies are read straight from it. */
+@Composable
+fun PsnConnectDialog(vm: BacklogViewModel, onDismiss: () -> Unit) {
+    val signIn = remember { StoreSignIn(GameStore.PLAYSTATION) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf("") }
+    FullScreenSheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("CONNECT PLAYSTATION", Modifier.weight(1f))
+            PixelButton("CLOSE", onClick = onDismiss)
+        }
+        if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CircularProgressIndicator(color = BQ.B)
+            Hint("Connecting…")
+        }
+        BrowserSignIn(signIn, problem, Modifier.weight(1f), connect = true) { text ->
+            val code = signIn.resultFromCopied(text)
+            if (code == null) problem = NO_PSN_CODE
+            else if (!busy) {
+                busy = true
+                problem = ""
+                scope.launch {
+                    val wrong = vm.connectPsn(code)
+                    busy = false
+                    if (wrong == null) onDismiss() else problem = wrong
+                }
+            }
+        }
+    }
+}
+
+private const val NO_PSN_CODE = "There's no code in that. It's 64 letters and numbers, after \"npsso\". " +
+    "If the page showed an error instead, sign in at step 1 and open it again."
+
 /** Sign in with your own browser, then bring back the address or code it ends on. */
 @Composable
-private fun BrowserSignIn(signIn: StoreSignIn, problem: String, modifier: Modifier, onLink: (String) -> Unit) {
+private fun BrowserSignIn(signIn: StoreSignIn, problem: String, modifier: Modifier, connect: Boolean = false, onLink: (String) -> Unit) {
     val ctx = LocalContext.current
     var typed by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val name = signIn.store.label
     val psn = signIn.store == GameStore.PLAYSTATION
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Hint("$name's sign-in page doesn't work inside apps, so this uses your browser. Your password only goes to $name; the app just reads your list of games.")
+        Hint("$name's sign-in page doesn't work inside apps, so this uses your browser. Your password only goes to $name; the app just reads your ${if (connect) "trophies" else "list of games"}.")
         @Composable
         fun step(text: String) = Text(text, color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         fun open(url: String) {
@@ -198,7 +232,7 @@ private fun BrowserSignIn(signIn: StoreSignIn, problem: String, modifier: Modifi
             Hint("You'll end up on an empty page. That's meant to happen. Tap the address bar at the top and copy the whole address.")
         }
         step("3. Come back here")
-        PixelButton("PASTE AND IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) {
+        PixelButton(if (connect) "PASTE AND CONNECT" else "PASTE AND IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) {
             val clip = ctx.getSystemService(ClipboardManager::class.java)
             val text = clip?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
             if (text.isBlank()) note = "Nothing's been copied yet."
@@ -214,9 +248,10 @@ private fun BrowserSignIn(signIn: StoreSignIn, problem: String, modifier: Modifi
             value = typed, onValueChange = { typed = it }, label = { Text("Or paste it here") }, singleLine = true,
             colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
         )
-        if (typed.isNotBlank()) PixelButton("IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) { note = ""; onLink(typed) }
+        if (typed.isNotBlank()) PixelButton(if (connect) "CONNECT" else "IMPORT", Modifier.fillMaxWidth(), kind = BtnKind.B) { note = ""; onLink(typed) }
         Hint(
-            if (psn) "Keep that code to yourself: it's as good as your password for about two months. The app uses it once and doesn't save it."
+            if (connect) "Keep that code to yourself: it's as good as your password for about two months. The app uses it once, then keeps its own sign-in, locked, on this phone. You can disconnect whenever you like."
+            else if (psn) "Keep that code to yourself: it's as good as your password for about two months. The app uses it once and doesn't save it."
             else "Be quick between steps 2 and 3: the address only works once and runs out after a short while.",
         )
     }

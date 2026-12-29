@@ -1,62 +1,42 @@
 package com.backlogquest.app.ui
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.backlogquest.app.data.BacklogViewModel
+import kotlinx.coroutines.launch
 
 /** Adds new games to [platform]'s list from JSON files, and shows or removes the ones you added. */
 @Composable
 fun GameListButtons(vm: BacklogViewModel, platform: String) {
     val mine = vm.gameLists[platform]
     var removing by remember(platform) { mutableStateOf(false) }
-    var chosen by remember(platform) { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        chosen = uri
-    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PixelButton(
-                if (vm.gameListBusy) "ADDING…" else "ADD JSON LIST",
-                Modifier.weight(1f), enabled = !vm.gameListBusy,
-            ) { picker.launch(arrayOf("*/*")) }
+            AddJsonLists(vm, platform, Modifier.weight(1f))
             if (mine != null) PixelButton("REMOVE", enabled = !vm.gameListBusy) { removing = true }
         }
         if (mine != null) Hint("You added ${"%,d".format(mine.count)} games from ${mine.file}.")
-    }
-    chosen?.let { uri ->
-        AlertDialog(
-            onDismissRequest = { chosen = null },
-            containerColor = BQ.Shell2,
-            title = { Text("Add them to your wishlist too?", color = BQ.Ink, fontSize = 17.sp) },
-            text = {
-                Hint(
-                    "New games go in the $platform list either way. The wishlist gets every game in the file, " +
-                        "except ones already on it for $platform, ones you've removed from it, and ones in your games or history.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { chosen = null; vm.addGameList(platform, uri, wishlist = true) }) { Text("LIST + WISHLIST", color = BQ.B) }
-            },
-            dismissButton = {
-                TextButton(onClick = { chosen = null; vm.addGameList(platform, uri, wishlist = false) }) { Text("LIST ONLY", color = BQ.Muted) }
-            },
-        )
     }
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },
@@ -65,5 +45,59 @@ fun GameListButtons(vm: BacklogViewModel, platform: String) {
         text = { Hint("This takes out everything added from JSON files; the built-in list stays. Games you've already added to your backlog or wishlist stay too.") },
         confirmButton = { TextButton(onClick = { removing = false; vm.removeGameList(platform) }) { Text("REMOVE", color = BQ.A) } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("CANCEL", color = BQ.Muted) } },
+    )
+}
+
+/**
+ * Adds games from JSON files, to the platform in each file's name ("All_Nuon_Games_December_2026.json" is for
+ * Nuon), or [platform] when there isn't one. You see where each one is going first, and can change it.
+ */
+@Composable
+fun AddJsonLists(vm: BacklogViewModel, platform: String, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf<List<BacklogViewModel.ListFile>>(emptyList()) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch { files = vm.listFiles(uris, platform) }
+    }
+    PixelButton(
+        if (vm.gameListBusy) "ADDING…" else if (platform.isEmpty()) "ADD JSON LISTS" else "ADD JSON LIST",
+        modifier, enabled = !vm.gameListBusy,
+    ) { picker.launch(arrayOf("*/*")) }
+    if (files.isEmpty()) return
+
+    val names = remember(files) { mutableStateListOf<String>().apply { files.forEach { add(it.platform) } } }
+    fun add(wishlist: Boolean) {
+        vm.addGameLists(files.mapIndexed { i, f -> BacklogViewModel.ListFile(f.uri, f.name, names[i]) }, wishlist)
+        files = emptyList()
+    }
+    val ready = names.all { it.isNotBlank() }
+    AlertDialog(
+        onDismissRequest = { files = emptyList() },
+        containerColor = BQ.Shell2,
+        title = { Text(if (files.size == 1) "Add this list?" else "Add these ${files.size} lists?", color = BQ.Ink, fontSize = 17.sp) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(files) { i, f ->
+                    val to = remember(names[i], vm.state.platforms) { names[i].takeIf { it.isNotBlank() }?.let(vm::resolvePlatform) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Hint(f.name)
+                        OutlinedTextField(
+                            value = names[i], onValueChange = { names[i] = it }, label = { Text("Platform") }, singleLine = true,
+                            colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
+                        )
+                        Hint(
+                            when {
+                                to == null -> "Type the platform these games are for."
+                                to.isNew -> "New: ${to.name} will be added to your platforms."
+                                else -> "Goes in your ${to.name} list."
+                            },
+                        )
+                    }
+                }
+                item { Hint("Only new games are added. The wishlist skips ones you have, ones already on it and ones you've removed from it.") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { add(true) }, enabled = ready) { Text("LIST + WISHLIST", color = if (ready) BQ.B else BQ.Muted) } },
+        dismissButton = { TextButton(onClick = { add(false) }, enabled = ready) { Text("LIST ONLY", color = BQ.Muted) } },
     )
 }

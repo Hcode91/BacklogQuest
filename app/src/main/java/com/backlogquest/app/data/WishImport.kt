@@ -72,6 +72,19 @@ object WishImport {
         return base.trim()
     }
 
+    private const val MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
+
+    /**
+     * The platform in a list's file name: "All_Nuon_Games_December_2026.json" → "Nuon". Null when the
+     * name isn't written like that. A copy's number, "(1)" or " - Copy", is ignored.
+     */
+    fun platformInListName(name: String): String? {
+        val base = name.substringAfterLast('/').replace(Regex("\\.json$", RegexOption.IGNORE_CASE), "")
+            .replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+        return Regex("^all (.+) games(?: (?:$MONTHS))?(?: \\d{4})?(?: ?\\(\\d+\\)| ?- ?copy)?$", RegexOption.IGNORE_CASE)
+            .find(base)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     /** The games in one CSV file. A Platform column, when there is one, wins over [platform]. */
     fun parse(text: String, platform: String, file: String): List<CsvList> {
         val rows = rows(text)

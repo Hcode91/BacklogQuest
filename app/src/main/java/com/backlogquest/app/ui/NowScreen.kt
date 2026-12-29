@@ -211,6 +211,7 @@ fun NowScreen(
                         TabChip(label, show == k) { show = k }
                     }
                 }
+                AddJsonLists(vm, "", Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = search, onValueChange = { search = it },
                     label = { Text("Find a platform") }, singleLine = true,
@@ -709,7 +710,7 @@ private fun NowTile(
                 if (g.achievements.isNotEmpty()) {
                     Text(
                         "${g.achievements.count { it.earned }} of ${g.achievements.size} achievements" +
-                            if (g.achSource.isBlank()) "" else " · ${g.achSource}",
+                            if (g.achSource.isBlank()) "" else " · ${com.backlogquest.app.data.Achievements.label(g.achSource)}",
                         color = BQ.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }

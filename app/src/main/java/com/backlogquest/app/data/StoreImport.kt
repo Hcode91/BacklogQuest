@@ -590,30 +590,7 @@ object StoreFetch {
 
     private fun playstation(npsso: String, onProgress: (String) -> Unit): List<ImportItem> {
         onProgress("Signing in to PlayStation…")
-        val authorize = "https://ca.account.sony.com/api/authz/v3/oauth/authorize?" + Http.form(
-            "access_type" to "offline",
-            "client_id" to "09515159-7237-4370-9b40-3806e67c0891",
-            "redirect_uri" to "com.scee.psxandroid.scecompcall://redirect",
-            "response_type" to "code",
-            "scope" to "psn:mobile.v2.core psn:clientapp",
-        )
-        val r = Http.call(authorize, headers = mapOf("Cookie" to "npsso=$npsso"), follow = false)
-        val code = r.location?.let { Uri.parse(it.replace("redirect/?", "redirect?")).getQueryParameter("code") }
-            ?: Regex("[?&]code=([^&]+)").find(r.location.orEmpty())?.groupValues?.get(1)
-            ?: throw ImportError("PlayStation didn't accept that code (${r.code}). Open the code page again for a new one; if it shows an error, sign in again first.")
-        val token = Http.json(
-            "https://ca.account.sony.com/api/authz/v3/oauth/token", method = "POST",
-            headers = mapOf(
-                "Content-Type" to "application/x-www-form-urlencoded",
-                "Authorization" to "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=",
-            ),
-            body = Http.form(
-                "code" to code,
-                "redirect_uri" to "com.scee.psxandroid.scecompcall://redirect",
-                "grant_type" to "authorization_code",
-                "token_format" to "jwt",
-            ),
-        ).optString("access_token").ifBlank { throw ImportError("PlayStation didn't send a sign-in token.") }
+        val token = PsnAccount.exchange(npsso).access
         // The purchase list turns away requests that don't say they're JSON.
         val auth = mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json")
         var trouble = ""

@@ -450,11 +450,11 @@ fun EditSheet(vm: BacklogViewModel, target: EditTarget, onDismiss: () -> Unit) {
                     )
                     PixelButton("VIEW LIST", kind = BtnKind.B) { showAchievements = true }
                 }
-                Hint("From $achSource. Look up again on:")
+                Hint("From ${Achievements.label(achSource)}. Look up again on:")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Achievements.SOURCES.forEach { src ->
-                    TabChip(src, src == achSource && achievements.isNotEmpty()) {
+                    TabChip(Achievements.label(src), src == achSource && achievements.isNotEmpty()) {
                         val t = title.trim()
                         if (t.isEmpty() || achBusy) return@TabChip
                         achBusy = true

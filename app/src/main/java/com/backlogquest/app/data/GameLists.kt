@@ -57,6 +57,14 @@ object GameLists {
         return f.bufferedReader().use { r -> r.readLine(); Catalogue.parseGames(r.readLine().orEmpty().ifBlank { "[]" }) }
     }
 
+    /** A picked file's name. */
+    fun nameOf(ctx: Context, uri: Uri): String = try {
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }.orEmpty()
+    } catch (e: Exception) {
+        ""
+    }
+
     /** Reads the picked file's games. */
     fun open(ctx: Context, uri: Uri): Pair<String, List<Catalogue.Entry>> {
         var name = ""

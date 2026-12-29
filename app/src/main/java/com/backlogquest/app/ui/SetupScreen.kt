@@ -39,6 +39,7 @@ import com.backlogquest.app.data.BacklogViewModel
 import com.backlogquest.app.data.DEFAULT_DATA_URL
 import com.backlogquest.app.data.Device
 import com.backlogquest.app.data.GameStore
+import com.backlogquest.app.data.PsnAccount
 import com.backlogquest.app.data.fmtDate
 import com.backlogquest.app.data.newId
 
@@ -61,6 +62,7 @@ private val SETUP_TILES = listOf(
 @Composable
 fun SetupScreen(vm: BacklogViewModel) {
     var importing by remember { mutableStateOf<GameStore?>(null) }
+    var connecting by remember { mutableStateOf(false) }
     val s = vm.state
     var baselineText by remember { mutableStateOf(if (s.baseline > 0) s.baseline.toString() else "") }
     var urlText by remember { mutableStateOf(s.dataUrl) }
@@ -370,12 +372,26 @@ fun SetupScreen(vm: BacklogViewModel) {
                     label = { Text("RetroAchievements web API key") },
                     singleLine = true, colors = bqFieldColors(), modifier = Modifier.fillMaxWidth(),
                 )
-                Hint(
-                    "PlayStation total: add your PSN ID and your trophy count is read from your public " +
+                Text("PlayStation", color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                when (vm.psnStatus) {
+                    PsnAccount.Status.CONNECTED -> {
+                        Hint("Connected. Your trophy count, and the trophies of games you've started, come straight from your account.")
+                        PixelButton("DISCONNECT") { vm.disconnectPsn() }
+                    }
+                    else -> {
+                        Hint(
+                            if (vm.psnStatus == PsnAccount.Status.EXPIRED) "Your sign-in has run out. Connect again to keep your trophies up to date."
+                            else "Connect your account to read your trophies straight from Sony, instead of PSNProfiles.",
+                        )
+                        PixelButton("CONNECT PLAYSTATION", kind = BtnKind.B) { connecting = true }
+                    }
+                }
+                if (vm.psnStatus == PsnAccount.Status.NONE) Hint(
+                    "Without connecting: add your PSN ID and your trophy count is read from your public " +
                         "PSNProfiles page (psnprofiles.com/your-id). It shows what that site last recorded, " +
                         "so tap Update on your profile there after earning trophies. No password or token needed.",
                 )
-                OutlinedTextField(
+                if (vm.psnStatus == PsnAccount.Status.NONE) OutlinedTextField(
                     value = psnText,
                     onValueChange = { t -> psnText = t; vm.update { it.copy(psnId = t.trim()) } },
                     label = { Text("PSN ID (optional)") },
@@ -459,6 +475,7 @@ fun SetupScreen(vm: BacklogViewModel) {
                 PixelButton("SIGN OUT OF ALL STORES") {
                     CookieManager.getInstance().removeAllCookies(null)
                     WebStorage.getInstance().deleteAllData()
+                    vm.disconnectPsn()
                     vm.showToast("Signed out of all stores")
                 }
             }
@@ -495,6 +512,7 @@ fun SetupScreen(vm: BacklogViewModel) {
     }
     // A shared GOG sign-in opens its own window.
     androidx.compose.runtime.LaunchedEffect(vm.gogLink) { if (vm.gogLink != null) importing = null }
+    if (connecting) PsnConnectDialog(vm) { connecting = false }
     importing?.let { st -> StoreImportDialog(vm, st) { importing = null } }
 }
 
