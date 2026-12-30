@@ -3,9 +3,13 @@ package com.backlogquest.app.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.File
+import java.io.StringReader
 import java.security.MessageDigest
 
 /**
@@ -38,11 +42,17 @@ object GameLists {
     fun save(root: File, platform: String, name: String, games: List<Catalogue.Entry>, added: String): Info {
         dir(root).mkdirs()
         val head = JSONObject().put("platform", platform).put("file", name).put("count", games.size).put("added", added)
-        val rows = JSONArray()
-        games.forEach { g -> rows.put(JSONArray(listOf(g.title, g.year, g.maker, g.set, "", "", g.url, g.genre))) }
         val to = fileFor(root, platform)
         val tmp = File(to.path + ".tmp")
-        tmp.writeText("$head\n$rows\n")
+        // A game at a time: a list can have more than 100,000.
+        tmp.bufferedWriter().use { w ->
+            w.write("$head\n[")
+            games.forEachIndexed { i, g ->
+                if (i > 0) w.write(",")
+                w.write(JSONArray(listOf(g.title, g.year, g.maker, g.set, "", "", g.url, g.genre)).toString())
+            }
+            w.write("]\n")
+        }
         if (!tmp.renameTo(to)) throw ListError("Couldn't save the list on your phone.")
         return Info(platform, name, games.size, added)
     }
@@ -54,7 +64,18 @@ object GameLists {
     fun read(root: File, platform: String): List<Catalogue.Entry> {
         val f = fileFor(root, platform)
         if (!f.exists()) return emptyList()
-        return f.bufferedReader().use { r -> r.readLine(); Catalogue.parseGames(r.readLine().orEmpty().ifBlank { "[]" }) }
+        return f.bufferedReader().use { r ->
+            r.readLine()
+            val out = ArrayList<Catalogue.Entry>()
+            val json = JsonReader(r)
+            json.beginArray()
+            while (json.hasNext()) {
+                val g = element(json) as JSONArray
+                out += Catalogue.Entry(g.optString(0), g.optString(1), g.optString(2), g.optString(3), g.optString(4), false, false, g.optString(6), g.optString(7))
+            }
+            json.endArray()
+            out
+        }
     }
 
     /** A picked file's name. */
@@ -80,28 +101,61 @@ object GameLists {
             // The name is only for show.
         }
         if (size > MAX_BYTES) throw ListError("That file is too big to be a game list.")
-        val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val games = ctx.contentResolver.openInputStream(uri)?.use { parse(it.bufferedReader()) }
             ?: throw ListError("Couldn't open that file.")
-        return name.ifBlank { "your file" } to parse(text)
+        return name.ifBlank { "your file" } to games
     }
 
     /**
      * The games in a JSON file: a list of games, or an object with one inside ("games", "results"...).
      * A game is a name, or an object with a title, and if it has them an ID, year, maker, genres and web page.
      */
-    fun parse(text: String): List<Catalogue.Entry> {
-        val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-        val list = try {
-            if (t.startsWith("[")) JSONArray(t) else inside(JSONObject(t))
+    fun parse(text: String): List<Catalogue.Entry> = parse(BufferedReader(StringReader(text)))
+
+    /** Reads a plain list a game at a time, so a file with 100,000 games fits in the phone's memory. */
+    fun parse(r: BufferedReader): List<Catalogue.Entry> {
+        try {
+            var c: Int
+            do { r.mark(1); c = r.read() } while (c == 0xFEFF || c >= 0 && c.toChar().isWhitespace())
+            if (c < 0) throw ListError("That file is empty.")
+            r.reset()
+            if (c == '['.code) {
+                val json = JsonReader(r)
+                json.beginArray()
+                return entries(generateSequence { if (json.hasNext()) element(json) else { json.endArray(); null } })
+            }
+            val list = inside(JSONObject(r.readText())) ?: throw ListError("There's no list of games in that file.")
+            return entries((0 until list.length()).asSequence().map { list.get(it) })
+        } catch (e: ListError) {
+            throw e
         } catch (e: Exception) {
             throw ListError("That isn't a JSON file BacklogQuest can read.")
-        } ?: throw ListError("There's no list of games in that file.")
+        }
+    }
 
-        val out = ArrayList<Catalogue.Entry>(list.length())
+    /** The next thing in [json], as org.json has it. */
+    private fun element(json: JsonReader): Any = when (json.peek()) {
+        JsonToken.BEGIN_OBJECT -> JSONObject().also { o ->
+            json.beginObject()
+            while (json.hasNext()) o.put(json.nextName(), element(json))
+            json.endObject()
+        }
+        JsonToken.BEGIN_ARRAY -> JSONArray().also { a ->
+            json.beginArray()
+            while (json.hasNext()) a.put(element(json))
+            json.endArray()
+        }
+        JsonToken.NUMBER -> json.nextString().let { it.toLongOrNull() ?: it.toDouble() }
+        JsonToken.BOOLEAN -> json.nextBoolean()
+        JsonToken.NULL -> { json.nextNull(); JSONObject.NULL }
+        else -> json.nextString()
+    }
+
+    private fun entries(list: Sequence<Any>): List<Catalogue.Entry> {
+        val out = ArrayList<Catalogue.Entry>()
         val used = HashSet<String>()
         val same = HashSet<String>()
-        for (i in 0 until list.length()) {
-            val o = list.opt(i)
+        for (o in list) {
             val g = o as? JSONObject
             val title = (if (g == null) o as? String else text(g, "title", "name"))?.trim().orEmpty()
             if (title.isEmpty()) continue
@@ -121,6 +175,15 @@ object GameLists {
         if (out.isEmpty()) throw ListError("There are no game titles in that file.")
         return out.sortedBy { it.title.lowercase() }
     }
+
+    const val WINDOWS = "Windows PC"
+    const val WINDOWS_9X = "Windows 9x PC"
+    /** The last year of games that go with Windows 95 to Me; XP came out at the end of it. */
+    const val LAST_9X_YEAR = 2001
+
+    /** One Windows list, as the games for Windows 9x and the rest. Ones with no year stay with the rest. */
+    fun splitWindows(games: List<Catalogue.Entry>): Pair<List<Catalogue.Entry>, List<Catalogue.Entry>> =
+        games.partition { g -> (g.year.toIntOrNull() ?: Int.MAX_VALUE) <= LAST_9X_YEAR }
 
     private fun inside(o: JSONObject): JSONArray? =
         listOf("games", "results", "items", "data", "titles").firstNotNullOfOrNull { o.optJSONArray(it) }

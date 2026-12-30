@@ -845,7 +845,7 @@ private fun Choice(label: String, options: List<String>, onSelect: (String) -> U
 }
 
 @Composable
-private fun ToggleRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 14.sp)
         Spacer(Modifier.width(8.dp))

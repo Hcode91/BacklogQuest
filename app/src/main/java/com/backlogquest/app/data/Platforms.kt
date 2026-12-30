@@ -896,6 +896,7 @@ object Platforms {
         group(
             "Computers",
             "Windows PC" to listOf("Your PC", "GameHub", "GameNative", "PocketRig", "GeForce NOW", "DroidDeck", "PocketKiln"),
+            "Windows 3.x PC" to listOf("PocketFloppy"),
             "Windows 9x PC" to listOf("PocketFloppy"),
             "DOS PC" to listOf("PocketFloppy", RA),
             "Commodore Amiga" to listOf("WinUAE", RA),
@@ -1009,7 +1010,8 @@ object Platforms {
         "Java phone games" to listOf("j2me", "java", "java me"),
         "Windows PC" to listOf("pc", "windows", "steam", "epic", "gog", "steam deck", "pc (microsoft windows)", "win"),
         "DOS PC" to listOf("dos", "ms-dos"),
-        "Windows 9x PC" to listOf("windows 95", "windows 98"),
+        "Windows 3.x PC" to listOf("windows 16-bit", "windows 3.x", "windows 3", "windows 3.0", "windows 3.1", "windows 3.11", "win 3.x"),
+        "Windows 9x PC" to listOf("windows 9x", "windows 95", "windows 98", "windows me"),
         "NEC PC-9801" to listOf("pc-98", "nec pc-98", "pc98"),
         "Symbian phones" to listOf("symbian"),
         "GP2X (F100 / F200)" to listOf("gp2x"),

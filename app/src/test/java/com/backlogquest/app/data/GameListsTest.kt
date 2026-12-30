@@ -109,4 +109,33 @@ class GameListsTest {
         println("REAL " + g.filterIndexed { i, _ -> i % 900 == 5 }.map { "${it.title} ${it.year} ${it.genre}" })
         assertEquals(both.size, both.map { it.set + "|" + it.title }.toSet().size)
     }
+
+    @Test fun splitsWindowsByYear() {
+        val (old, rest) = GameLists.splitWindows(GameLists.parse("""[{"title":"a","release_year":1994},{"title":"b","release_year":2001},{"title":"c","release_year":2002},{"title":"d","release_year":null}]"""))
+        assertEquals(listOf("a", "b"), old.map { it.title }); assertEquals(listOf("c", "d"), rest.map { it.title })
+        for (n in listOf(GameLists.WINDOWS, GameLists.WINDOWS_9X)) assertTrue(n in Platforms.defaultNames)
+        assertEquals("Windows 3.x PC", Platforms.resolve("Windows 3.x", Platforms.defaultNames).name)
+        assertEquals(GameLists.WINDOWS, Platforms.resolve("Windows", Platforms.defaultNames).name)
+        val sixteen = Platforms.resolve(WishImport.platformInListName("All_Windows_16-bit_Games_December_2026.json")!!, Platforms.defaultNames)
+        assertEquals("Windows 3.x PC", sixteen.name); assertTrue(!sixteen.isNew)
+    }
+
+    @Test fun rejectsAFileThatStopsHalfway() {
+        try { GameLists.parse("""[{"title":"a"},{"title":"b" """); fail() } catch (e: GameLists.ListError) { }
+    }
+
+    @Test fun readsAHugeList() {
+        // Set BIG_LIST to a real file to try it; otherwise one is made up.
+        val f = System.getenv("BIG_LIST")?.let { File(it) } ?: File(tmp.root, "big.json").apply {
+            bufferedWriter().use { w -> w.write("["); repeat(30_000) { i -> if (i > 0) w.write(","); w.write("""{"id":$i,"title":"Game $i","genres":["Action"],"release_year":${1995 + i % 30}}""") }; w.write("]") }
+        }
+        val all = f.bufferedReader().use { GameLists.parse(it) }
+        val (old, rest) = GameLists.splitWindows(all)
+        println("BIG ${all.size} ${old.size} ${rest.size}")
+        val n = GameLists.add(tmp.root, GameLists.WINDOWS, "w.json", rest, emptyList(), "2026-12-30")
+        assertEquals(rest.size, n)
+        val back = GameLists.read(tmp.root, GameLists.WINDOWS)
+        assertEquals(rest.map { it.title }, back.map { it.title }); assertEquals(rest.map { it.genre }, back.map { it.genre })
+        assertEquals(0, GameLists.add(tmp.root, GameLists.WINDOWS, "w.json", rest, emptyList(), "2026-12-30"))
+    }
 }

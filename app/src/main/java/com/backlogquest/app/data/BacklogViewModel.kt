@@ -387,8 +387,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A picked JSON file, and the platform its games are for. */
-    class ListFile(val uri: android.net.Uri, val name: String, val platform: String)
+    /** A picked JSON file, and the platform its games are for. With [split], a Windows list's older games go to Windows 9x. */
+    class ListFile(val uri: android.net.Uri, val name: String, val platform: String, val split: Boolean = false)
 
     /** Which platform a name means: one of yours, or a new one. */
     fun resolvePlatform(name: String): Platforms.Resolved = Platforms.resolve(
@@ -417,8 +417,13 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
         var had = 0
         for (f in files) {
             try {
-                val (name, games) = GameLists.open(app, f.uri)
-                val to = resolvePlatform(f.platform)
+                val (name, all) = GameLists.open(app, f.uri)
+                val parts = if (f.split && resolvePlatform(f.platform).name == GameLists.WINDOWS) {
+                    val (old, rest) = GameLists.splitWindows(all)
+                    listOf(GameLists.WINDOWS_9X to old, GameLists.WINDOWS to rest).filter { it.second.isNotEmpty() }
+                } else listOf(f.platform to all)
+                for ((wanted, games) in parts) {
+                val to = resolvePlatform(wanted)
                 val platform = to.name
                 // Only once the file has turned out to be a list of games.
                 if (to.isNew) withContext(Dispatchers.Main) {
@@ -433,7 +438,13 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                 if (wishlist) {
                     // From the lists themselves: [ref] may not have the last file's games yet.
                     val now = WishImport.wishItems(csvLists) + fileRef.wishlist
-                    val wish = GameLists.forWishlist(games, platform, now, state.hiddenWish, Duplicates.libraryTitles(state, ref), matcher)
+                    val library = Duplicates.libraryTitles(state, ref)
+                    var wish = GameLists.forWishlist(games, platform, now, state.hiddenWish, library, matcher)
+                    // Ones already on the wishlist as plain Windows games are left as they are.
+                    if (f.split && platform == GameLists.WINDOWS_9X) {
+                        val open = GameLists.forWishlist(games, GameLists.WINDOWS, now, state.hiddenWish, library, matcher).mapTo(HashSet()) { it.title }
+                        wish = wish.filter { it.title in open }
+                    }
                     wished += wish.size
                     if (wish.isNotEmpty()) withContext(Dispatchers.Main) {
                         csvLists = GameLists.addToWishlist(csvLists, wish, platform, name, matcher)
@@ -441,7 +452,8 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
                         saveLists()
                     }
                 }
-                done += platform + if (to.isNew) " (new platform)" else ""
+                done += platform + (if (parts.size > 1) " ${"%,d".format(new)}" else "") + if (to.isNew) " (new platform)" else ""
+                }
             } catch (e: GameLists.ListError) {
                 failed += "${f.name}: ${e.message}"
             }

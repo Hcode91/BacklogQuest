@@ -33,7 +33,7 @@ class ListPlatformTest {
     }
 
     @Test fun `anything else is new, and doesn't land on a lookalike`() {
-        listOf("Nuon", "BREW", "Atari Jaguar CD", "Super Vision 8000", "Commodore 16", "Windows 3.x", "Playdate", "Browser", "GameStick", "Linux", "MSX 3").forEach { n ->
+        listOf("Nuon", "BREW", "Atari Jaguar CD", "Super Vision 8000", "Commodore 16", "Playdate", "Browser", "GameStick", "Linux", "MSX 3").forEach { n ->
             val r = Platforms.resolve(n, mine.filter { it != n })
             if (n !in mine) { assertEquals(n, r.name); assertTrue(n, r.isNew) }
         }

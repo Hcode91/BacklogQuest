@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.backlogquest.app.data.BacklogViewModel
+import com.backlogquest.app.data.GameLists
 import kotlinx.coroutines.launch
 
 /** Adds new games to [platform]'s list from JSON files, and shows or removes the ones you added. */
@@ -66,8 +67,9 @@ fun AddJsonLists(vm: BacklogViewModel, platform: String, modifier: Modifier = Mo
     if (files.isEmpty()) return
 
     val names = remember(files) { mutableStateListOf<String>().apply { files.forEach { add(it.platform) } } }
+    var split by remember(files) { mutableStateOf(true) }
     fun add(wishlist: Boolean) {
-        vm.addGameLists(files.mapIndexed { i, f -> BacklogViewModel.ListFile(f.uri, f.name, names[i]) }, wishlist)
+        vm.addGameLists(files.mapIndexed { i, f -> BacklogViewModel.ListFile(f.uri, f.name, names[i], split) }, wishlist)
         files = emptyList()
     }
     val ready = names.all { it.isNotBlank() }
@@ -92,6 +94,13 @@ fun AddJsonLists(vm: BacklogViewModel, platform: String, modifier: Modifier = Mo
                                 else -> "Goes in your ${to.name} list."
                             },
                         )
+                        if (to?.name == GameLists.WINDOWS) {
+                            ToggleRow("Split by year", split) { split = it }
+                            Hint(
+                                if (split) "Games up to ${GameLists.LAST_9X_YEAR} go to ${GameLists.WINDOWS_9X}, for PocketFloppy. Newer ones, and ones with no year, go to ${GameLists.WINDOWS}."
+                                else "Every game goes to ${GameLists.WINDOWS}.",
+                            )
+                        }
                     }
                 }
                 item { Hint("Only new games are added. The wishlist skips ones you have, ones already on it and ones you've removed from it.") }
