@@ -387,7 +387,7 @@ private fun rememberSavedCatalogues(shelf: ShelfViewModel, key: Any?): Map<Strin
 private fun wishPool(vm: BacklogViewModel, tag: String): List<WishItem> {
     val hidden = vm.state.hiddenWish
     val t = if (tag == "unreleased") "all" else tag
-    return vm.ref.wishlist.filter {
+    return vm.outNow.filter {
         it.id !in hidden && "unreleased" !in it.tags && wishTagOk(it, t) && (t == "imported" || !it.imported)
     }
 }
@@ -544,7 +544,7 @@ private fun WhereFrom(
         // A Discover source's games are on your wishlist too; it only gets one place on the wheel.
         val fromDiscover = com.backlogquest.app.data.DiscoverWishes.only(vm.csvLists)
         val onWheel = catalogues.map { it.label.lowercase() }.filter { it in fromDiscover }.toSet()
-        val mine = WishImport.sources(vm.ref.wishlist, s.hiddenWish).filter { it.first.lowercase() !in onWheel }
+        val mine = WishImport.sources(vm.outNow, s.hiddenWish).filter { it.first.lowercase() !in onWheel }
             .map { (name, games) -> Source.Mine(name, games) }
         devices + wishlist + mine + catalogues
     }

@@ -261,6 +261,7 @@ fun GamesScreen(
                         ) {
                             PixelButton("IMPORT CSV") { vm.csvImportOpen = true }
                             PixelButton("IMPORT FROM WEB") { vm.webImport = "" }
+                            PixelButton("MEGA FOLDER") { vm.megaImport = "" }
                             if (vm.csvLists.isNotEmpty()) PixelButton("FIND DUPLICATES") { vm.duplicatesOpen = true }
                         }
                     }

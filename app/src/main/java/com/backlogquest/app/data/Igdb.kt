@@ -108,14 +108,19 @@ object Igdb {
     fun datesFor(clientId: String, token: String, games: List<Long>): List<DateRow> {
         val out = ArrayList<DateRow>()
         for (chunk in games.chunked(200)) {
-            val rows = query(
-                clientId, token, "release_dates",
-                "fields game,date,platform.name; where game = (${chunk.joinToString(",")}) & date != null; limit 500;",
-            )
-            for (i in 0 until rows.length()) {
-                val r = rows.optJSONObject(i) ?: continue
-                val plat = r.optJSONObject("platform")?.optString("name").orEmpty()
-                if (plat.isNotBlank()) out += DateRow(r.optLong("game"), plat, r.optLong("date"))
+            var offset = 0
+            while (true) {
+                val rows = query(
+                    clientId, token, "release_dates",
+                    "fields game,date,platform.name; where game = (${chunk.joinToString(",")}) & date != null; sort id asc; limit 500; offset $offset;",
+                )
+                for (i in 0 until rows.length()) {
+                    val r = rows.optJSONObject(i) ?: continue
+                    val plat = r.optJSONObject("platform")?.optString("name").orEmpty()
+                    if (plat.isNotBlank()) out += DateRow(r.optLong("game"), plat, r.optLong("date"))
+                }
+                if (rows.length() < 500) break
+                offset += 500
             }
         }
         return out

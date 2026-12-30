@@ -82,11 +82,26 @@ fun ReleasesScreen(vm: BacklogViewModel, upcoming: Boolean) {
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) vm.showToast("NO REMINDERS\nNotifications are off for BacklogQuest")
     }
-    fun wish(r: Igdb.Release, p: String) {
-        vm.addReleaseToWishlist(r, p)
+    fun askToNotify() {
         if (upcoming && s.releaseReminders && Build.VERSION.SDK_INT >= 33 && !ReleaseReminders.canNotify(ctx)) {
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    fun wish(r: Igdb.Release, p: String) {
+        vm.addReleaseToWishlist(r, p)
+        askToNotify()
+    }
+    // Adding several: everything shown that you don't have starts ticked.
+    var selecting by rememberSaveable(upcoming) { mutableStateOf(false) }
+    var unticked by remember(upcoming) { mutableStateOf(emptySet<Long>()) }
+    val addable = remember(shown, known) { shown.filter { normTitle(it.title) !in known } }
+    val ticked = addable.filter { it.gameId !in unticked }
+    fun addTicked() {
+        // On the platform you've filtered to, else on every one of yours it's out on.
+        vm.addReleasesToWishlist(ticked.map { it to if (platform.isBlank()) it.platforms else listOf(platform) })
+        askToNotify()
+        selecting = false
+        unticked = emptySet()
     }
     val reminded = remember(s.releaseWatch) { s.releaseWatch.map { it.gameId }.toSet() }
     var choosing by remember { mutableStateOf<Igdb.Release?>(null) }
@@ -148,7 +163,23 @@ fun ReleasesScreen(vm: BacklogViewModel, upcoming: Boolean) {
                     if (hasKeys) PixelButton(if (busy) "LOADING…" else "REFRESH", enabled = !busy) {
                         vm.loadReleases(upcoming, days, watchedOnly, force = true)
                     }
+                    if (!selecting && addable.isNotEmpty()) PixelButton("ADD SEVERAL") { selecting = true }
                     if (busy && list != null) Hint("Updating…")
+                }
+                if (selecting) Panel {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Hint(
+                            "Tap a game to tick or untick it. Games you already have are left out. " +
+                                (if (platform.isBlank()) "Each is added once, on all of your platforms it's for; choose a platform above to add them for just that one."
+                                else "They'll be added for $platform."),
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TabChip("Tick all", false) { unticked = unticked - addable.map { it.gameId }.toSet() }
+                            TabChip("Untick all", false) { unticked = unticked + addable.map { it.gameId } }
+                            TabChip("Cancel", false) { selecting = false; unticked = emptySet() }
+                        }
+                        PixelButton("ADD ${"%,d".format(ticked.size)} TO WISHLIST", Modifier.fillMaxWidth(), kind = BtnKind.A, enabled = ticked.isNotEmpty()) { addTicked() }
+                    }
                 }
             }
         }
@@ -178,6 +209,8 @@ fun ReleasesScreen(vm: BacklogViewModel, upcoming: Boolean) {
                     known[normTitle(r.title)]?.let { m ->
                         if (r.gameId in reminded && s.releaseReminders && upcoming) "$m · REMINDER ON" else m
                     },
+                    tick = if (selecting && normTitle(r.title) !in known) r.gameId !in unticked else null,
+                    onTick = { unticked = if (r.gameId in unticked) unticked - r.gameId else unticked + r.gameId },
                     onOpen = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url))) } },
                     onWish = {
                         // One platform: straight on. Several: ask which (on this phone it can be any of them).
@@ -206,8 +239,8 @@ private fun dayLabel(day: LocalDate, today: LocalDate): String {
 }
 
 @Composable
-private fun ReleaseRow(r: Igdb.Release, mark: String?, onOpen: () -> Unit, onWish: () -> Unit) {
-    Tile(Modifier.fillMaxWidth(), onClick = onOpen, padding = 8.dp) {
+private fun ReleaseRow(r: Igdb.Release, mark: String?, tick: Boolean?, onTick: () -> Unit, onOpen: () -> Unit, onWish: () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), onClick = if (tick != null) onTick else onOpen, padding = 8.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(r.title, r.platforms.firstOrNull().orEmpty(), r.cover, Modifier.width(56.dp), small = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -220,7 +253,9 @@ private fun ReleaseRow(r: Igdb.Release, mark: String?, onOpen: () -> Unit, onWis
                 if (about.isNotBlank()) Text(about, color = BQ.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mark != null) Text(mark, color = BQ.A, fontFamily = BQ.Mono, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
-            if (mark == null) {
+            if (tick != null) {
+                Text(if (tick) "☑" else "☐", Modifier.padding(horizontal = 8.dp), color = if (tick) BQ.B else BQ.Muted, fontSize = 22.sp)
+            } else if (mark == null) {
                 Text(
                     "+ WISH",
                     Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onWish).padding(horizontal = 8.dp, vertical = 10.dp),

@@ -19,4 +19,21 @@ class GameSourcesTest {
         assertEquals(listOf("e"), s[0].playing.map { it.id })
         assertEquals(1, s[1].count)
     }
+
+    @Test fun eachDriveIsASource() {
+        fun on(id: String, drive: String) = WishItem(id, id, listOf("PlayStation 3", "PC"), 0.0, 0.0, listOf("drive"), true, drive)
+        val s = gameSources(
+            listOf(game("Playing it", "4TB drive", "playing")),
+            listOf(
+                on("Both", "PlayStation 3|4TB;Nintendo 64|8TB"), on("Twice", "PlayStation 3|4TB;PlayStation 2|4TB"), on("Beaten", "PC|4TB"),
+                on("Hidden", "PC|8TB"), on("Off", ""), on("Odd", "PC"), wish("csv", "MobyGames"),
+            ),
+            setOf("Hidden"), setOf(normTitle("Beaten")),
+        )
+        assertEquals(listOf("4TB drive", "8TB drive", "MobyGames"), s.map { it.name })
+        assertEquals(listOf("Both", "Twice"), s[0].wishlist.map { it.id })
+        assertEquals(listOf(listOf("PlayStation 3"), listOf("PlayStation 3", "PlayStation 2")), s[0].wishlist.map { it.platforms })
+        assertEquals(listOf("Nintendo 64"), s[1].wishlist.single().platforms)
+        assertEquals("Playing it", s[0].playing.single().title)
+    }
 }

@@ -2,6 +2,7 @@ package com.backlogquest.app.data
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -309,6 +310,56 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
      */
     var webImport by mutableStateOf<String?>(null)
 
+    /** Set to open the MEGA folder window, with a link or empty. */
+    var megaImport by mutableStateOf<String?>(null)
+
+    /** Your MEGA folders and the games in them. */
+    var megaFolders by mutableStateOf<List<MegaFolder>>(emptyList())
+        private set
+
+    /** What a MEGA folder turned out to hold; [before] is the last time you added it. */
+    class MegaRead(val link: String, val name: String, val files: Int, val found: List<MegaSorter.Found>, val before: MegaFolder?)
+
+    /** Lists a MEGA folder and picks the games out of it. */
+    suspend fun readMega(text: String): MegaRead {
+        val link = Mega.link(text) ?: throw Mega.MegaError("That isn't a whole MEGA folder link.")
+        val s = state
+        val ref = ref
+        return withContext(Dispatchers.IO) {
+            val nodes = Mega.list(link)
+            val ids = nodes.mapTo(HashSet()) { it.id }
+            val root = nodes.firstOrNull { it.isFolder && if (link.sub.isEmpty()) it.parent !in ids else it.id == link.sub }
+                ?: throw Mega.MegaError("That folder couldn't be found in the link.")
+            val sorter = MegaSorter(Platforms.Matcher(s.platforms), ref.wishlist, ref.history.map { it.title } + s.games.map { it.title })
+            MegaRead(link.text, root.name, nodes.count { !it.isFolder }, sorter.sort(nodes, root.id), megaFolders.firstOrNull { it.link == link.text })
+        }
+    }
+
+    /** Keeps the chosen games (id, title, platform) as the folder's; ones without a platform wait for next time. */
+    fun addMega(read: MegaRead, chosen: List<Triple<String, String, String>>) {
+        val games = chosen.filter { it.third.isNotBlank() }.map { (id, title, platform) ->
+            val to = resolvePlatform(platform)
+            if (to.isNew) update { s -> if (to.name in s.platforms) s else s.copy(platforms = s.platforms + to.name) }
+            MegaGame(id, title, to.name)
+        }
+        val picked = chosen.map { it.first }.toSet()
+        // Only ones you were asked about and left, so new files still stand out.
+        val folder = MegaFolder(read.link, read.name, today(), games, read.found.map { it.id }.filter { it !in picked }.toSet())
+        megaFolders = listOf(folder) + megaFolders.filter { it.link != read.link }
+        saveMega()
+        showToast("ADDED ${"%,d".format(games.size)} GAME${if (games.size == 1) "" else "S"}\nMEGA · ${read.name}")
+    }
+
+    fun removeMega(folder: MegaFolder) {
+        megaFolders = megaFolders.filter { it.link != folder.link }
+        saveMega()
+    }
+
+    private fun saveMega() {
+        val folders = megaFolders
+        viewModelScope.launch(saver) { Mega.save(getApplication<Application>().noBackupFilesDir, folders) }
+    }
+
     /** The page GOG sent your browser to after signing in, when you share it here. */
     var gogLink by mutableStateOf<String?>(null)
 
@@ -339,31 +390,58 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
      * source's list for that platform (shown in Discover and on the Spin wheel) with its cover.
      */
     fun addReleaseToWishlist(r: Igdb.Release, platform: String) {
-        val id = "igdb:${r.gameId}"
-        val same = csvLists.firstOrNull { WishImport.sourceOf(it) == IGDB_SOURCE && it.platform.equals(platform, ignoreCase = true) }
-        if (same?.games?.any { it.id == id } == true) {
-            showToast("ALREADY ON YOUR WISHLIST\n${r.title}")
-            return
-        }
-        val list = CsvList(
-            same?.platform ?: platform, same?.file ?: "igdb",
-            same?.games.orEmpty() + CsvGame(id, r.title, r.url, r.genres), source = IGDB_SOURCE,
-        )
-        csvLists = WishImport.merge(csvLists, listOf(list))
-        if (r.cover.isNotBlank()) wishImages[id] = r.cover
-        // A game you'd hidden from the wishlist before comes back, and an upcoming one gets a reminder.
-        val upcoming = r.date > System.currentTimeMillis() / 1000
-        update { s ->
-            s.copy(
-                hiddenWish = s.hiddenWish - id,
-                releaseWatch = if (upcoming) (s.releaseWatch.filterNot { it.gameId == r.gameId && it.platform == platform } +
-                    ReleaseWatch(r.gameId, r.title, platform, r.date)) else s.releaseWatch,
+        val done = addReleases(listOf(r to listOf(platform)))
+        showToast(if (done == 0) "ALREADY ON YOUR WISHLIST\n${r.title}" else "ADDED TO WISHLIST\n${r.title} · $platform")
+    }
+
+    /** Adds several at once, each on the platforms given with it. */
+    fun addReleasesToWishlist(games: List<Pair<Igdb.Release, List<String>>>) {
+        val done = addReleases(games)
+        showToast("ADDED TO WISHLIST\n${"%,d".format(done)} game${if (done == 1) "" else "s"}")
+    }
+
+    /** Returns how many games were new. */
+    private fun addReleases(games: List<Pair<Igdb.Release, List<String>>>): Int {
+        val now = System.currentTimeMillis() / 1000
+        val added = HashSet<String>()
+        val watch = ArrayList<ReleaseWatch>()
+        val lists = games.flatMap { (r, on) -> on.map { it to r } }.groupBy({ it.first }, { it.second }).mapNotNull { (platform, releases) ->
+            val same = csvLists.firstOrNull { WishImport.sourceOf(it) == IGDB_SOURCE && it.platform.equals(platform, ignoreCase = true) }
+            val have = same?.games.orEmpty().mapTo(HashSet()) { it.id }
+            val new = releases.filter { have.add("igdb:${it.gameId}") }
+            // One you'd hidden from the wishlist is still in the list, and comes back.
+            releases.filter { r -> new.any { it === r } || "igdb:${r.gameId}" in state.hiddenWish }.forEach { r ->
+                added += "igdb:${r.gameId}"
+                if (r.cover.isNotBlank()) wishImages["igdb:${r.gameId}"] = r.cover
+                if (r.date > now) watch += ReleaseWatch(r.gameId, r.title, platform, r.date)
+            }
+            if (new.isEmpty()) null else CsvList(
+                same?.platform ?: platform, same?.file ?: "igdb",
+                same?.games.orEmpty() + new.map { CsvGame("igdb:${it.gameId}", it.title, it.url, it.genres) }, source = IGDB_SOURCE,
             )
         }
-        if (upcoming && state.releaseReminders) ReleaseReminders.schedule(getApplication(), true)
+        if (added.isEmpty()) return 0
+        csvLists = WishImport.merge(csvLists, lists)
+        val keys = watch.map { it.key }.toSet()
+        update { s -> s.copy(hiddenWish = s.hiddenWish - added, releaseWatch = s.releaseWatch.filterNot { it.key in keys } + watch) }
+        if (watch.isNotEmpty() && state.releaseReminders) ReleaseReminders.schedule(getApplication(), true)
         rebuildRef()
         saveImports()
-        showToast("ADDED TO WISHLIST\n${r.title} · $platform")
+        return added.size
+    }
+
+    /** The latest release dates the reminders have seen, and the day they were read. */
+    private var releaseDates by mutableStateOf<Pair<Map<String, Long>, java.time.LocalDate>>(emptyMap<String, Long>() to java.time.LocalDate.now())
+    private val releaseWatch by derivedStateOf { state.releaseWatch }
+
+    /** Your wishlist without games that aren't out yet, for choosing something to play. */
+    val outNow: List<WishItem> by derivedStateOf { ReleaseReminders.outNow(ref.wishlist, releaseWatch, releaseDates.first, releaseDates.second) }
+
+    /** On opening the app: games may have come out, or been put back, since last time. */
+    fun readReleaseDates() {
+        viewModelScope.launch {
+            releaseDates = withContext(Dispatchers.IO) { runCatching { ReleaseReminders.loadBook(dir).dates.toMap() }.getOrDefault(emptyMap()) } to java.time.LocalDate.now()
+        }
     }
 
     /** Game lists you added from JSON files, by platform. */
@@ -1169,6 +1247,7 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
             val (lists, images) = withContext(Dispatchers.IO) { WishImport.load(dir) }
             csvLists = lists
             wishImages.putAll(images)
+            megaFolders = withContext(Dispatchers.IO) { Mega.load(getApplication<Application>().noBackupFilesDir) }
             // Pictures used to be saved inside the lists file; give them their own.
             if (images.isNotEmpty() && !WishImport.hasImagesFile(dir)) saveImages()
             val file0 = fileRef

@@ -56,6 +56,7 @@ import com.backlogquest.app.data.totals
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.backlogquest.app.data.DiscoverWishes
 import com.backlogquest.app.data.GameStore
+import com.backlogquest.app.data.Mega
 import com.backlogquest.app.discover.Consoles
 import com.backlogquest.app.discover.ShelfViewModel
 import com.backlogquest.app.discover.Game as DiscoverGame
@@ -199,7 +200,12 @@ fun BacklogApp(vm: BacklogViewModel) {
     wishOpen?.let { id -> WishSheet(vm, id, onDismiss = { wishOpen = null }) }
     // Opened from Games → Wishlist, or by sharing a page to the app from a browser.
     vm.gogLink?.let { link -> StoreImportDialog(vm, GameStore.GOG, link) { vm.gogLink = null } }
-    vm.webImport?.let { address -> WebImportSheet(vm, address, onDismiss = { vm.webImport = null }) }
+    vm.webImport?.let { address ->
+        // A MEGA folder's link has its own reader.
+        if (Mega.link(address) != null) LaunchedEffect(address) { vm.webImport = null; vm.megaImport = address }
+        else WebImportSheet(vm, address, onDismiss = { vm.webImport = null })
+    }
+    vm.megaImport?.let { link -> MegaSheet(vm, link) { vm.megaImport = null } }
     if (vm.csvImportOpen) CsvImportSheet(vm) { vm.csvImportOpen = false }
     if (vm.duplicatesOpen) DuplicatesSheet(vm) { vm.duplicatesOpen = false }
     if (vm.gfnListOpen) GfnListDialog(vm) { vm.gfnListOpen = false }

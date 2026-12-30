@@ -269,6 +269,7 @@ private fun HomeScreen(vm: ShelfViewModel, nav: DiscoverNav, bq: BacklogViewMode
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PixelButton("IMPORT CSV") { bq.csvImportOpen = true }
                     PixelButton("IMPORT FROM WEB") { bq.webImport = "" }
+                    PixelButton("MEGA FOLDER") { bq.megaImport = "" }
                     if (bq.csvLists.isNotEmpty()) PixelButton("FIND DUPLICATES") { bq.duplicatesOpen = true }
                 }
             }

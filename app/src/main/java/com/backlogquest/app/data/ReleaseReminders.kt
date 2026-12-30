@@ -110,13 +110,13 @@ object ReleaseReminders {
             runCatching { refreshDates(s, watch, book) }
 
             val today = LocalDate.now(ZoneId.systemDefault())
-            for (w in watch) {
-                val date = book.dates[w.key] ?: w.date
-                val whenText = due(date, today) ?: continue
-                if (book.announced[w.key] == date) continue
-                if (!canNotify(applicationContext)) break
-                notify(applicationContext, w, whenText)
-                book.announced[w.key] = date
+            if (canNotify(applicationContext)) {
+                val out = watch.mapNotNull { w ->
+                    val date = book.dates[w.key] ?: w.date
+                    due(date, today)?.takeIf { book.announced[w.key] != date }?.let { Triple(w, it, date) }
+                }
+                notices(out.map { it.first to it.second }).forEach { notify(applicationContext, it) }
+                out.forEach { (w, _, date) -> book.announced[w.key] = date }
             }
             saveBook(dir, book)
             return Result.success()
@@ -127,9 +127,13 @@ object ReleaseReminders {
             val token = s.igdbToken.takeIf { it.isNotBlank() && s.igdbTokenExpires > System.currentTimeMillis() }
                 ?: Igdb.token(s.igdbClientId, s.igdbSecret).value
             val matcher = Platforms.Matcher(s.platforms)
-            val rows = Igdb.datesFor(s.igdbClientId, token, watch.map { it.gameId }.distinct())
-            for (w in watch) {
-                val dates = rows.filter { it.gameId == w.gameId && matcher.of(it.platform) == w.platform }.map { it.date }
+            // Games that came out a while ago don't need asking about any more.
+            val since = System.currentTimeMillis() / 1000 - 14 * 86_400
+            val open = watch.filter { (book.dates[it.key] ?: it.date) >= since }
+            if (open.isEmpty()) return
+            val rows = Igdb.datesFor(s.igdbClientId, token, open.map { it.gameId }.distinct()).groupBy { it.gameId }
+            for (w in open) {
+                val dates = rows[w.gameId].orEmpty().filter { matcher.of(it.platform) == w.platform }.map { it.date }
                 // The first date on that platform that hasn't long passed (a game can have
                 // early-access and full-release dates).
                 val now = System.currentTimeMillis() / 1000
@@ -139,7 +143,35 @@ object ReleaseReminders {
         }
     }
 
-    private fun notify(ctx: Context, w: ReleaseWatch, whenText: String) {
+    /** One notification to post: [lines] lists the games when it's for several. */
+    data class Notice(val id: Int, val title: String, val text: String, val lines: List<String> = emptyList())
+
+    /** One notice a game (whatever it's on), or a single one for the day when more than three come out together. */
+    fun notices(due: List<Pair<ReleaseWatch, String>>): List<Notice> = due.groupBy { it.second }.flatMap { (whenText, list) ->
+        val day = if (whenText == "TODAY") "today" else "tomorrow"
+        val games = list.map { it.first }.groupBy { it.gameId }.values.toList()
+        if (games.size > 3) {
+            val titles = games.map { it[0].title }
+            listOf(Notice("many:$whenText".hashCode(), "${games.size} games out $day", titles.joinToString(", "), titles))
+        } else games.map { g ->
+            Notice(g[0].key.hashCode(), "Out $day: ${g[0].title}", "On ${g.map { it.platform }.distinct().joinToString(", ")}, from your wishlist")
+        }
+    }
+
+    /**
+     * [wishlist] without the games that aren't out yet, for choosing something to play. A game out on only some of its
+     * platforms stays, on those. [dates] are the latest known ones, as a game can be put back.
+     */
+    fun outNow(wishlist: List<WishItem>, watch: List<ReleaseWatch>, dates: Map<String, Long>, today: LocalDate): List<WishItem> {
+        val waiting = watch.filter { releaseDay(dates[it.key] ?: it.date) > today }.groupBy({ it.wishId }, { it.platform.lowercase() })
+        if (waiting.isEmpty()) return wishlist
+        return wishlist.mapNotNull { w ->
+            val not = waiting[w.id] ?: return@mapNotNull w
+            w.platforms.filter { it.lowercase() !in not }.takeIf { it.isNotEmpty() }?.let { w.copy(platforms = it) }
+        }
+    }
+
+    private fun notify(ctx: Context, notice: Notice) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
@@ -154,13 +186,16 @@ object ReleaseReminders {
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (whenText == "TODAY") "Out today: ${w.title}" else "Out tomorrow: ${w.title}")
-            .setContentText("On ${w.platform}, from your wishlist")
+            .setContentTitle(notice.title)
+            .setContentText(notice.text)
+            .apply {
+                if (notice.lines.isNotEmpty()) setStyle(NotificationCompat.BigTextStyle().bigText(notice.lines.joinToString("\n")))
+            }
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
         try {
-            NotificationManagerCompat.from(ctx).notify(w.key.hashCode(), n)
+            NotificationManagerCompat.from(ctx).notify(notice.id, n)
         } catch (_: SecurityException) {
             // Notifications were turned off for the app in the meantime.
         }

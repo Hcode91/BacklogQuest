@@ -89,7 +89,9 @@ fun NowScreen(
     var show by rememberSaveable { mutableStateOf("all") }
     var search by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
-    val sources = remember(s.games, vm.ref.wishlist, s.hiddenWish) { gameSources(s.games, vm.ref.wishlist, s.hiddenWish) }
+    val sources = remember(s.games, vm.ref, vm.outNow, s.hiddenWish, vm.megaFolders) {
+        gameSources(s.games, vm.outNow, s.hiddenWish, com.backlogquest.app.data.Duplicates.libraryTitles(s, vm.ref), vm.megaFolders)
+    }
     var pickingSource by remember { mutableStateOf<String?>(null) }
     val sourceTurns = remember(sources) { sources.asTurns() }
     // Emulators, once the phone's have been looked up: until then the card waits, so its pick doesn't jump about.
@@ -184,7 +186,7 @@ fun NowScreen(
                         SectionTitle("BY SOURCE", Modifier.weight(1f))
                         Hint("${sources.size} source${if (sources.size == 1) "" else "s"}")
                     }
-                    Hint("Choose a game from the lists and stores you've added.")
+                    Hint("Choose a game from your drives, MEGA, and the lists and stores you've added.")
                 }
             }
             items(sources, key = { "source:" + it.name.lowercase() }) { src ->
@@ -307,8 +309,8 @@ private fun PlatformPickSheet(vm: BacklogViewModel, platform: String, matcher: P
         s.games.filter { it.status == "backlog" && hit(it.title) && (everything || matcher.of(it, s) == platform) }
             .sortedBy { it.title.lowercase() }
     }
-    val wishlist = remember(vm.ref.wishlist, s.hiddenWish, everything, q) {
-        vm.ref.wishlist.filter { it.id !in s.hiddenWish && hit(it.title) && (everything || matcher.has(it, platform)) }
+    val wishlist = remember(vm.outNow, s.hiddenWish, everything, q) {
+        vm.outNow.filter { it.id !in s.hiddenWish && hit(it.title) && (everything || matcher.has(it, platform)) }
             .sortedBy { it.title.lowercase() }
     }
     // Every game for the platform (All games tab), less the ones already in your backlog,

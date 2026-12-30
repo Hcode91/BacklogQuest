@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.backlogquest.app.data.BacklogViewModel
+import com.backlogquest.app.data.Mega
 import com.backlogquest.app.data.Paging
 import com.backlogquest.app.data.WebFound
 import com.backlogquest.app.data.WebGame
@@ -157,6 +158,7 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
     fun read(site: WebSite? = null, onlyNew: Boolean = false) {
         if (site != null) address = site.address
         if (busy || address.isBlank()) return
+        if (Mega.link(address) != null) { vm.megaImport = address; onDismiss(); return }
         val saved = site ?: vm.state.webSites.firstOrNull { it.key == WebSite.keyOf(address) }
         busy = true
         problem = ""
