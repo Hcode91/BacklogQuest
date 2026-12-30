@@ -27,7 +27,7 @@ object Platforms {
     )
 
     val pocketPlugSets: Map<String, String> = mapOf(
-        "ColecoVision" to "adam",
+        "ColecoVision" to "coleco",
         "Radofin 1292 / 1392 APVS" to "1292apvs",
         "Interton VC 4000" to "vc4000",
         "Grundig Super Play Computer 4000" to "spc4000",
