@@ -312,6 +312,11 @@ class BacklogViewModel(app: Application) : AndroidViewModel(app) {
     /** The page GOG sent your browser to after signing in, when you share it here. */
     var gogLink by mutableStateOf<String?>(null)
 
+    /** Keeps your place on a website you've added games from. */
+    fun rememberSite(site: WebSite) = update { it.copy(webSites = WebSite.remember(it.webSites, site.copy(at = today()))) }
+
+    fun forgetSite(site: WebSite) = update { it.copy(webSites = it.webSites.filter { w -> w.key != site.key }) }
+
     /** Adds games found on a web page. Unlike a CSV, they join a list of the same name rather than replacing it. */
     fun importWeb(source: String, name: String, games: List<WebGame>) {
         val added = games.map { CsvGame(WebImport.gameId(it.url), it.title, it.url, it.genres) }

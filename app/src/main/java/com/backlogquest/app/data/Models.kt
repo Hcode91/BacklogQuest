@@ -112,6 +112,8 @@ data class Price(
 data class AppState(
     /** Emulators you keep track of in the Emulators tab. */
     val emulators: List<EmuEntry> = emptyList(),
+    /** Websites you've added games from, newest first. */
+    val webSites: List<WebSite> = emptyList(),
     /** Everything you play on: the systems your emulators cover and your own devices' platforms. */
     val platforms: List<String> = Platforms.defaultNames,
     val baseline: Int = 0,

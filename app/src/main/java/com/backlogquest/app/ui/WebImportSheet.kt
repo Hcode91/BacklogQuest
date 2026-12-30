@@ -16,10 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,8 @@ import com.backlogquest.app.data.WebFound
 import com.backlogquest.app.data.WebGame
 import com.backlogquest.app.data.Duplicates
 import com.backlogquest.app.data.WebImport
+import com.backlogquest.app.data.WebSite
+import com.backlogquest.app.data.fmtDate
 import com.backlogquest.app.data.WishImport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -82,8 +86,21 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
     var pageTo by remember { mutableStateOf("") }
     var pagesJob by remember { mutableStateOf<Job?>(null) }
     var pagesNote by remember { mutableStateOf("") }
+    // How far the list has been read this time, and whether that was the end of it.
+    var reached by remember { mutableStateOf(0) }
+    var ended by remember { mutableStateOf(false) }
+    var known by remember { mutableStateOf(0) }
+    var forgetting by remember { mutableStateOf<WebSite?>(null) }
 
-    fun readPages(result: WebFound, paging: Paging) {
+    /** Unticks games you've unticked here before, or taken off your wishlist. */
+    fun unwanted(games: List<WebGame>): Set<String> {
+        val before = vm.state.webSites.firstOrNull { it.key == WebSite.keyOf(address) }?.skipped.orEmpty()
+        val hidden = vm.state.hiddenWish
+        return games.map { it.url }.filterTo(HashSet()) { it in before || WebImport.gameId(it) in hidden }
+    }
+
+    /** With [onlyNew], reading stops at the first page with nothing you don't already have. */
+    fun readPages(result: WebFound, paging: Paging, onlyNew: Boolean = false) {
         if (pagesJob != null) return
         val from = pageFrom.trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
         val to = pageTo.trim().toIntOrNull()?.takeIf { it >= from }
@@ -96,18 +113,29 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                 // The games already shown stay, with the new pages' games after them.
                 val all = (result.games + gathered).distinctBy { it.url }
                 found = WebFound(result.name, result.page, all, paging = paging.copy(last = lastKnown))
-                skipped = emptySet()
+                skipped = skipped + unwanted(gathered)
             }
         }
         pagesJob = scope.launch {
             try {
-                WebImport.readPages(context, paging, from, to) { page, last, games ->
+                val have = if (onlyNew) haveAlready(vm, name.trim()) else null
+                val end = WebImport.readPages(
+                    context, paging, from, to,
+                    stopAfter = { games -> have != null && games.all { have(it) || it.url in unwanted(games) } },
+                ) { page, last, games ->
                     gathered = games
                     lastKnown = last
+                    reached = maxOf(reached, page)
+                    known = maxOf(known, last)
                     scope.launch { pagesNote = "Read page $page of ${to ?: last}${if (to == null) "+" else ""} · ${"%,d".format(games.size)} games" }
                 }
                 keep()
-                pagesNote = "Done: ${"%,d".format(gathered.size)} games from pages $from–${lastKnown.coerceAtMost(to ?: lastKnown)}."
+                if (end) ended = true
+                pagesNote = when {
+                    onlyNew && !end -> "Up to date: stopped at the first page with nothing new."
+                    end -> "Reached the end: ${"%,d".format(gathered.size)} games from page $from on."
+                    else -> "Done: ${"%,d".format(gathered.size)} games, up to page $reached."
+                }
             } catch (e: CancellationException) {
                 keep()
                 pagesNote = "Stopped: ${"%,d".format(gathered.size)} games so far."
@@ -125,8 +153,11 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
         }
     }
 
-    fun read() {
+    /** Reads the address. For a saved [site], then goes on from where you were, or looks for new games from page 1. */
+    fun read(site: WebSite? = null, onlyNew: Boolean = false) {
+        if (site != null) address = site.address
         if (busy || address.isBlank()) return
+        val saved = site ?: vm.state.webSites.firstOrNull { it.key == WebSite.keyOf(address) }
         busy = true
         problem = ""
         found = null
@@ -141,7 +172,23 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                 mode = if (result.games.isNotEmpty()) "list" else "page"
                 name = if (result.games.isNotEmpty()) result.name else ""
                 source = WishImport.suggestSource(result.games.firstOrNull()?.url ?: result.page?.url.orEmpty())
-                skipped = emptySet()
+                skipped = unwanted(result.games)
+                reached = result.paging?.current ?: 0
+                known = result.paging?.last ?: 0
+                ended = false
+                if (saved != null && result.games.isNotEmpty()) {
+                    source = saved.source
+                    name = saved.platform
+                    val paging = result.paging
+                    if (paging != null) {
+                        pageFrom = if (onlyNew) "1" else saved.from.toString()
+                        pageTo = ""
+                        pagesNote = saved.about() + "."
+                        if (site != null) readPages(result, paging.copy(last = if (onlyNew) paging.last else maxOf(paging.last, saved.pages)), onlyNew)
+                    } else if (site != null && saved.page > 0) {
+                        problem = "The links to this site's other pages weren't there this time. Try again in a while."
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: WebImport.WebError) {
@@ -182,6 +229,16 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton(if (busy) "READING…" else "READ PAGE", kind = BtnKind.B, enabled = !busy && address.isNotBlank()) { read() }
                 if (busy) Hint(progress, Modifier.weight(1f))
+            }
+            if (found == null && !busy && vm.state.webSites.isNotEmpty()) {
+                SectionTitle("YOUR WEBSITES")
+                vm.state.webSites.forEach { site ->
+                    SiteRow(site, onContinue = { read(site) }, onCheck = { read(site, onlyNew = true) }, onForget = { forgetting = site })
+                }
+                Hint(
+                    "Continue goes on from the last page you read. Check for new starts at page 1 and stops at the first page " +
+                        "with nothing new, so it suits sites that put their newest games first.",
+                )
             }
             if (problem.isNotBlank()) Text(problem, color = BQ.CoolFg, fontSize = 13.sp)
 
@@ -254,16 +311,16 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                         games.filter { index.known(it.title, platform) }.map { it.url }.toSet()
                     }
                 }
-                val known = checked.orEmpty()
+                val had = checked.orEmpty()
                 if (checked == null) Hint("Checking for games you already have…")
-                if (known.isNotEmpty()) {
+                if (had.isNotEmpty()) {
                     CheckRow(
-                        "Skip ${"%,d".format(known.size)} already in your wishlist or games",
+                        "Skip ${"%,d".format(had.size)} already in your wishlist or games",
                         "Same title on the same platform, or a game in your games list or history.",
                         skipKnown,
                     ) { skipKnown = !skipKnown }
                 }
-                val toAdd = if (skipKnown) chosen.filter { it.url !in known } else chosen
+                val toAdd = if (skipKnown) chosen.filter { it.url !in had } else chosen
                 // Games without a picture on the list usually have one on their own page.
                 val noPicture = toAdd.filter { it.image.isBlank() }
                 if (noPicture.isNotEmpty()) {
@@ -274,11 +331,22 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                         fetchAfter,
                     ) { fetchAfter = !fetchAfter }
                 }
-                PixelButton(
+                // Your place is kept once these are dealt with, so a list you didn't add isn't counted as read.
+                fun keepPlace() {
+                    if (mode != "list") return
+                    vm.rememberSite(
+                        WebSite(address.trim(), source.trim(), name.trim(), reached, known, ended, skipped = result.games.map { it.url }.filterTo(HashSet()) { it in skipped }),
+                    )
+                }
+                val named = name.isNotBlank() && source.isNotBlank()
+                if (mode == "list" && toAdd.isEmpty() && checked != null) {
+                    PixelButton("NOTHING NEW · SAVE MY PLACE", kind = BtnKind.B, enabled = named && pagesJob == null) { keepPlace(); onDismiss() }
+                } else PixelButton(
                     "ADD ${"%,d".format(toAdd.size)} TO WISHLIST", kind = BtnKind.A,
-                    enabled = toAdd.isNotEmpty() && name.isNotBlank() && source.isNotBlank() && checked != null,
+                    enabled = toAdd.isNotEmpty() && named && checked != null && pagesJob == null,
                 ) {
                     vm.importWeb(source.trim(), name.trim(), toAdd)
+                    keepPlace()
                     if (fetchAfter && noPicture.isNotEmpty()) {
                         vm.fetchWishImages(noPicture.map { WebImport.gameId(it.url) })
                     }
@@ -286,6 +354,41 @@ fun WebImportSheet(vm: BacklogViewModel, startAddress: String, onDismiss: () -> 
                 }
             }
             PixelButton("CLOSE", onClick = onDismiss)
+        }
+    }
+    forgetting?.let { site ->
+        AlertDialog(
+            onDismissRequest = { forgetting = null },
+            containerColor = BQ.Shell2,
+            title = { Text("Forget your place on this site?", color = BQ.Ink, fontSize = 17.sp) },
+            text = { Hint("${site.source} · ${site.platform}. The games you've added from it stay.") },
+            confirmButton = { TextButton(onClick = { vm.forgetSite(site); forgetting = null }) { Text("FORGET", color = BQ.A) } },
+            dismissButton = { TextButton(onClick = { forgetting = null }) { Text("CANCEL", color = BQ.Muted) } },
+        )
+    }
+}
+
+/** Tells whether a game is already on your wishlist (for [platform]) or in your games. */
+private suspend fun haveAlready(vm: BacklogViewModel, platform: String): (WebGame) -> Boolean {
+    val ref = vm.ref
+    val st = vm.state
+    return withContext(Dispatchers.Default) {
+        val ids = ref.wishlist.mapTo(HashSet()) { it.id }
+        val index = Duplicates.Index(ref.wishlist, st.hiddenWish, Duplicates.libraryTitles(st, ref));
+        { g: WebGame -> WebImport.gameId(g.url) in ids || index.known(g.title, platform) }
+    }
+}
+
+@Composable
+private fun SiteRow(site: WebSite, onContinue: () -> Unit, onCheck: () -> Unit, onForget: () -> Unit) {
+    Tile(Modifier.fillMaxWidth()) {
+        Text("${site.source} · ${site.platform}", color = BQ.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(site.address.substringAfter("://"), color = BQ.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Hint(site.about() + if (site.at.isBlank()) "" else " · ${fmtDate(site.at)}")
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (site.page > 0) LinkText("CONTINUE", onContinue)
+            LinkText("CHECK FOR NEW", onCheck)
+            LinkText("FORGET", onForget)
         }
     }
 }
@@ -324,7 +427,7 @@ private fun PagesPanel(
                 colors = bqFieldColors(), modifier = Modifier.weight(1f),
             )
         }
-        Hint("Leave To page empty to keep going until the pages run out (at most ${WebImport.MAX_PAGES}).")
+        Hint("Leave To page empty to keep going until the pages run out (at most ${WebImport.MAX_PAGES} in one go).")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (running) PixelButton("STOP", onClick = onStop)
             else PixelButton(

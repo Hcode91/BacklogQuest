@@ -59,7 +59,9 @@ data class Paging(
  *   list pages usually look. That part is a best guess.
  */
 object WebImport {
-    class WebError(message: String) : Exception(message)
+    open class WebError(message: String) : Exception(message)
+    /** The site answered that there's no such page. */
+    class NoPage : WebError("That page doesn't exist (404).")
 
     /** The most games taken from one Internet Archive collection or search. */
     const val ARCHIVE_LIMIT = 5000
@@ -393,36 +395,52 @@ object WebImport {
      * Reads pages [from] to [to] of a list (or until the pages run out, when [to] is null),
      * one after another with a short pause, and gathers the games from all of them.
      * [onPage] hears after each page: its number, the highest page known so far, and the games so far.
-     * Stops early when a page brings no new games, which is what happens past the last page.
+     * Stops early when a page brings no new games, which is what happens past the last page, or
+     * after one that [stopAfter] says yes to. Returns whether the end of the list was reached.
      */
     suspend fun readPages(
         ctx: Context,
         paging: Paging,
         from: Int,
         to: Int?,
+        stopAfter: (List<WebGame>) -> Boolean = { false },
         onPage: (page: Int, last: Int, games: List<WebGame>) -> Unit,
-    ): List<WebGame> {
+    ): Boolean = readPages(paging, from, to, stopAfter, onPage, { delay(PAGE_PAUSE_MS) }) { url ->
+        gamesOn(ctx, url).let { (games, found, _) -> games to found }
+    }
+
+    internal suspend fun readPages(
+        paging: Paging,
+        from: Int,
+        to: Int?,
+        stopAfter: (List<WebGame>) -> Boolean,
+        onPage: (page: Int, last: Int, games: List<WebGame>) -> Unit,
+        pause: suspend () -> Unit,
+        gamesAt: suspend (url: String) -> Pair<List<WebGame>, Paging?>,
+    ): Boolean {
         val seen = LinkedHashMap<String, WebGame>()
         var last = paging.last
-        var page = maxOf(1, from)
-        val end = to ?: MAX_PAGES
-        while (page <= minOf(end, MAX_PAGES) && (to != null || page <= last)) {
-            val url = paging.url(page)
-            val (games, found, _) = try {
-                gamesOn(ctx, url)
-            } catch (e: WebError) {
-                if (page == from) throw e else break
+        val start = maxOf(1, from)
+        var page = start
+        val end = minOf(to ?: Int.MAX_VALUE, start + MAX_PAGES - 1)
+        // The first page asked for is always read: the pages linked from page 1 may not go that far.
+        while (page <= end && (to != null || page <= last || page == start)) {
+            val (games, found) = try {
+                gamesAt(paging.url(page))
+            } catch (e: NoPage) {
+                if (page == start) throw e else return true
             }
             // Later pages link further on, so the last page known keeps growing.
             if (found != null && found.template == paging.template) last = maxOf(last, found.last)
             var added = 0
             for (g in games) if (seen.putIfAbsent(g.url, g) == null) added++
+            if (added == 0) return true
             onPage(page, maxOf(last, page), seen.values.toList())
-            if (added == 0) break
+            if (stopAfter(games)) return false
             page++
-            if (page <= minOf(end, MAX_PAGES)) delay(PAGE_PAUSE_MS)
+            if (page <= end && (to != null || page <= last)) pause()
         }
-        return seen.values.toList()
+        return page > last
     }
 
     /** The most pages read in one go, and the pause between them so the site isn't hammered. */
@@ -453,7 +471,7 @@ object WebImport {
             null
         }
         if (plain != null && plain.code in 200..299 && plain.body.contains("<")) return plain.body
-        if (plain != null && plain.code == 404) throw WebError("That page doesn't exist (404).")
+        if (plain != null && plain.code == 404) throw NoPage()
         return PageReader.read(ctx, url, HTML_SCRIPT, timeoutMs = 30_000)
             ?: throw WebError("The page couldn't be read. Check the address and your connection.")
     }

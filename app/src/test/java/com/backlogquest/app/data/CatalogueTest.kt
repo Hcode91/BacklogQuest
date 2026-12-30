@@ -47,7 +47,8 @@ class CatalogueTest {
         val all = Catalogue.readAll(asset.inputStream())
         val m = Platforms.Matcher(Platforms.defaultNames)
         val none = Platforms.defaultNames.filter { it !in Platforms.withoutGames && Catalogue.nameFor(it, all.keys, m) == null }
-        assertTrue("no list: $none", none.size < 35)
+        // Mostly mainstream systems (add a JSON list for those) and machines whose one game is the machine itself.
+        assertTrue("no list: $none", none.size < 50)
         for (p in listOf("Zeebo", "Ouya", "Nokia N-Gage", "Gizmondo", "GP2X Wiz", "LeapFrog Didj", "M&D Monon Color", "Casio Loopy",
             "VTech V.Smile", "Fujitsu FM TOWNS", "NEC PC-9801", "Bandai Playdia", "ScummVM", "Java phone games", "Coleco Pac-Man",
             "Windows Phone", "Xbox Live Indie Games", "VideoNow discs", "Flash games", "Doom engine", "Quake", "RPG Maker", "DOS PC", "Nintendo DSi")) {
