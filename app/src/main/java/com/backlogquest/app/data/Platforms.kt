@@ -29,6 +29,9 @@ object Platforms {
     val pocketPlugSets: Map<String, String> = mapOf(
         "ColecoVision" to "coleco",
         "Game Gear" to "gamegear",
+        "Mega Drive / Genesis" to "genesis",
+        "NES" to "nes",
+        "MSX" to "hbf700p",
         "Radofin 1292 / 1392 APVS" to "1292apvs",
         "Interton VC 4000" to "vc4000",
         "Grundig Super Play Computer 4000" to "spc4000",
@@ -434,7 +437,7 @@ object Platforms {
     val defaults: List<Platform> = listOf(
         group(
             "Nintendo",
-            "NES" to listOf(RA),
+            "NES" to listOf(RA, PP),
             "Famicom Disk System" to listOf(RA),
             "SNES" to listOf(RA),
             "Nintendo 64" to listOf("M64Plus FZ", RA),
@@ -471,7 +474,7 @@ object Platforms {
             "SG-1000" to listOf(RA),
             "Master System" to listOf(RA),
             "Game Gear" to listOf(RA, PP),
-            "Mega Drive / Genesis" to listOf(RA),
+            "Mega Drive / Genesis" to listOf(RA, PP),
             "Mega-CD" to listOf(RA),
             "32X" to listOf(RA),
             "Saturn" to listOf(RA),
@@ -950,7 +953,7 @@ object Platforms {
             "Acorn Electron" to listOf(PP),
             "ZX Spectrum" to listOf(RA),
             "Amstrad CPC" to listOf(RA),
-            "MSX" to listOf(RA),
+            "MSX" to listOf(RA, PP),
             "Atari ST" to listOf(RA),
             "Apple II" to listOf("AppleWinDroid", PP, RA),
             "Atari 8-bit computers (400 / 800 / XL / XE)" to listOf(PP),
