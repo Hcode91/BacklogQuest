@@ -30,6 +30,7 @@ object Platforms {
         "ColecoVision" to "coleco",
         "Game Gear" to "gamegear",
         "Mega Drive / Genesis" to "genesis",
+        "Master System" to "sms",
         "NES" to "nes",
         "MSX" to "hbf700p",
         "Radofin 1292 / 1392 APVS" to "1292apvs",
@@ -472,7 +473,7 @@ object Platforms {
         group(
             "Sega",
             "SG-1000" to listOf(RA),
-            "Master System" to listOf(RA),
+            "Master System" to listOf(RA, PP),
             "Game Gear" to listOf(RA, PP),
             "Mega Drive / Genesis" to listOf(RA, PP),
             "Mega-CD" to listOf(RA),
