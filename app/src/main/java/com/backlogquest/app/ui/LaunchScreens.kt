@@ -123,8 +123,8 @@ fun LaunchSetupDialog(
     // PocketPlug: fill in the machine's set name from the game's platform.
     LaunchedEffect(emu) {
         if (emu == "pocketplug" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPlugSets[platform].orEmpty()
-            // a DS or DSi game goes by its file's name, usually the title
-            .let { if ((it == "nds" || it == "dsi") && title.isNotBlank()) "$it/$title" else it }
+            // a DS or DSi game goes by its file's name, usually the title; a telnet game by its name in PocketPlug's list
+            .let { if ((it == "nds" || it == "dsi" || it == "telnet") && title.isNotBlank()) "$it/$title" else it }
         // PocketPager: a pager model's tile opens that model
         if (emu == "pocketpager" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPagerModels[platform].orEmpty()
         // PocketKiln: supported games get their ID from the tile's title
