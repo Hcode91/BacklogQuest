@@ -28,6 +28,7 @@ object Platforms {
 
     val pocketPlugSets: Map<String, String> = mapOf(
         "ColecoVision" to "coleco",
+        "Game Gear" to "gamegear",
         "Radofin 1292 / 1392 APVS" to "1292apvs",
         "Interton VC 4000" to "vc4000",
         "Grundig Super Play Computer 4000" to "spc4000",
@@ -463,7 +464,7 @@ object Platforms {
             "Sega",
             "SG-1000" to listOf(RA),
             "Master System" to listOf(RA),
-            "Game Gear" to listOf(RA),
+            "Game Gear" to listOf(RA, PP),
             "Mega Drive / Genesis" to listOf(RA),
             "Mega-CD" to listOf(RA),
             "32X" to listOf(RA),
