@@ -124,7 +124,7 @@ fun LaunchSetupDialog(
     LaunchedEffect(emu) {
         if (emu == "pocketplug" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPlugSets[platform].orEmpty()
             // a DS or DSi game goes by its file's name, usually the title; a telnet game by its name in PocketPlug's list
-            .let { if ((it == "nds" || it == "dsi" || it == "telnet" || it == "c64" || it == "c128" || it == "cpm" || it == "electron" || it == "arcadia" || it == "alice32" || it == "alice90" || it == "apple1" || it == "abc80" || it.startsWith("pcw") || it == "gamegear" || it == "genesis" || it == "sms" || it.startsWith("arduboy") || it == "nes" || it == "coleco" || it.startsWith("hbf") || it.startsWith("palm")) && title.isNotBlank()) "$it/$title" else it }
+            .let { if ((it == "nds" || it == "dsi" || it == "telnet" || it == "c64" || it == "c128" || it == "cpm" || it == "electron" || it == "arcadia" || it == "alice32" || it == "alice90" || it == "apple1" || it == "abc80" || it.startsWith("pcw") || it.startsWith("cpc") || it == "cd32" || it == "gamegear" || it == "genesis" || it == "sms" || it.startsWith("arduboy") || it == "nes" || it == "coleco" || it.startsWith("hbf") || it.startsWith("palm")) && title.isNotBlank()) "$it/$title" else it }
         // PocketPager: a pager model's tile opens that model
         if (emu == "pocketpager" && gameId.isBlank()) gameId = com.backlogquest.app.data.Platforms.pocketPagerModels[platform].orEmpty()
         // PocketKiln: supported games get their ID from the tile's title
