@@ -16,6 +16,7 @@ LISTS = {
     'Acorn Atom': ['atom_cass', 'atom_flop', 'atom_rom'], 'Camputers Lynx': ['camplynx_cass', 'camplynx_flop'], 'Casio PV-1000': ['pv1000'], 'Philips CD-i': ['cdi'], 'Fairchild Channel F': ['channelf'], 'Bandai RX-78 Gundam': ['rx78_cart', 'rx78_cass'],
     'Intellivision': ['intv', 'intvecs'], 'Epoch Super Cassette Vision': ['scv'], 'Epoch Game Pocket Computer': ['gamepock'], 'Tiger Game.com': ['gamecom'], 'Dragon 32 / 64': ['dragon_cart', 'dragon_cass', 'dragon_flop'],
     'Exidy Sorcerer': ['sorcerer_cart', 'sorcerer_cass'], 'Fujitsu FM-7': ['fm7_disk', 'fm7_cass'], 'Fujitsu FM77AV': ['fm77av'], 'Galaksija': ['galaxy'], 'Jupiter Ace': ['jupace_cass'], 'Mattel Aquarius': ['aquarius_cart', 'aquarius_cass'],
+    'Exelvision EXL 100': ['exl100'],
     'Commodore CDTV': ['cdtv'], 'EACA Colour Genie': ['cgenie_cass'], 'Commodore 16': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore Plus/4': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore PET': ['pet_cass', 'pet_flop'],
     'Compucolor II': ['compclr2_flop'], 'VTech CreatiVision': ['crvision'], 'DAI Personal Computer': ['dai_cass'], 'Enterprise 64 / 128': ['ep64_flop', 'ep64_cart'],
     'Amstrad PCW 8256': ['pcw'], 'Amstrad PCW 9512': ['pcw'], 'Acorn Electron': ['electron_cass', 'electron_flop', 'electron_cart'],
