@@ -38,6 +38,7 @@ BY_HAND = {
     'HP 48SX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
     'HP 48GX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
     'HP 49G': [('Trilogy', '', 'M. Schallner')],
+    'Hugo': [('Aggravatron', '', ''), ("Cryptozookeeper", '2011', 'Robb Sherwin'), ('Fallacy of Dawn', '2001', 'Robb Sherwin'), ('Future Boy!', '2004', 'Kent Tessman and others'), ('Guilty Bastards', '1998', 'Kent Tessman'), ('Necrotic Drift', '2004', 'Robb Sherwin'), ('Spur', '1998', 'Kent Tessman')],
     'Glulx': [('A Thing of Wretchedness', '2023', 'AKheon'), ('Alabaster', '2009', 'Emily Short and others'), ('Blue Lacuna', '2009', 'Aaron A. Reed'), ('City of Secrets', '2003', 'Emily Short'),
               ('Coloratura', '2013', 'Lynnea Glasser'), ('Counterfeit Monkey', '2012', 'Emily Short'), ('Cragne Manor', '2018', 'Ryan Veeder, Jenni Polodna and others'), ('Eat Me', '2017', 'Chandler Groover'),
               ('Hadean Lands', '2014', 'Andrew Plotkin'), ('Kerkerkruip', '2011', 'Victor Gijsbers and others'), ("Rover's Day Out", '2009', 'Jack Welch and Ben Collins-Sussman'), ('Six', '2011', 'Wade Clarke')],
