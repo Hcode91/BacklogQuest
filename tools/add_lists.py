@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 LISTS = {
     'Matra Alice 32': ['alice32'], 'Matra Alice 90': ['alice90', 'alice32'], 'Apple I': ['apple1'], 'Apple IIGS': ['apple2gs_flop_orig', 'apple2gs_flop_clcracked', 'apple2gs_flop_misc'], 'Luxor ABC 80': ['abc80_flop', 'abc80_cass', 'abc80_quik'],
-    'Acorn Atom': ['atom_cass', 'atom_flop', 'atom_rom'], 'Camputers Lynx': ['camplynx_cass', 'camplynx_flop'], 'Casio PV-1000': ['pv1000'], 'Bandai RX-78 Gundam': ['rx78_cart', 'rx78_cass'],
+    'Acorn Atom': ['atom_cass', 'atom_flop', 'atom_rom'], 'Camputers Lynx': ['camplynx_cass', 'camplynx_flop'], 'Casio PV-1000': ['pv1000'], 'Philips CD-i': ['cdi'], 'Bandai RX-78 Gundam': ['rx78_cart', 'rx78_cass'],
     'Amstrad PCW 8256': ['pcw'], 'Amstrad PCW 9512': ['pcw'], 'Acorn Electron': ['electron_cass', 'electron_flop', 'electron_cart'],
 }
 
