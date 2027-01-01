@@ -35,6 +35,9 @@ def rows(xml):
 
 # Platforms MAME has no list for, by hand: title, year, author (only what is certain; empty is fine)
 BY_HAND = {
+    'HP 48SX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
+    'HP 48GX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
+    'HP 49G': [('Trilogy', '', 'M. Schallner')],
     'Glulx': [('A Thing of Wretchedness', '2023', 'AKheon'), ('Alabaster', '2009', 'Emily Short and others'), ('Blue Lacuna', '2009', 'Aaron A. Reed'), ('City of Secrets', '2003', 'Emily Short'),
               ('Coloratura', '2013', 'Lynnea Glasser'), ('Counterfeit Monkey', '2012', 'Emily Short'), ('Cragne Manor', '2018', 'Ryan Veeder, Jenni Polodna and others'), ('Eat Me', '2017', 'Chandler Groover'),
               ('Hadean Lands', '2014', 'Andrew Plotkin'), ('Kerkerkruip', '2011', 'Victor Gijsbers and others'), ("Rover's Day Out", '2009', 'Jack Welch and Ben Collins-Sussman'), ('Six', '2011', 'Wade Clarke')],
