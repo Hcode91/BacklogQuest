@@ -16,7 +16,7 @@ LISTS = {
     'Acorn Atom': ['atom_cass', 'atom_flop', 'atom_rom'], 'Camputers Lynx': ['camplynx_cass', 'camplynx_flop'], 'Casio PV-1000': ['pv1000'], 'Philips CD-i': ['cdi'], 'Fairchild Channel F': ['channelf'], 'Bandai RX-78 Gundam': ['rx78_cart', 'rx78_cass'],
     'Intellivision': ['intv', 'intvecs'], 'Epoch Super Cassette Vision': ['scv'], 'Epoch Game Pocket Computer': ['gamepock'], 'Tiger Game.com': ['gamecom'], 'Dragon 32 / 64': ['dragon_cart', 'dragon_cass', 'dragon_flop'],
     'Exidy Sorcerer': ['sorcerer_cart', 'sorcerer_cass'], 'Fujitsu FM-7': ['fm7_disk', 'fm7_cass'], 'Fujitsu FM77AV': ['fm77av'], 'Galaksija': ['galaxy'], 'Jupiter Ace': ['jupace_cass'], 'Mattel Aquarius': ['aquarius_cart', 'aquarius_cass'],
-    'Exelvision EXL 100': ['exl100'],
+    'Exelvision EXL 100': ['exl100'], 'GamePark GP32': ['gp32'],
     'Commodore CDTV': ['cdtv'], 'EACA Colour Genie': ['cgenie_cass'], 'Commodore 16': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore Plus/4': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore PET': ['pet_cass', 'pet_flop'],
     'Compucolor II': ['compclr2_flop'], 'VTech CreatiVision': ['crvision'], 'DAI Personal Computer': ['dai_cass'], 'Enterprise 64 / 128': ['ep64_flop', 'ep64_cart'],
     'Amstrad PCW 8256': ['pcw'], 'Amstrad PCW 9512': ['pcw'], 'Acorn Electron': ['electron_cass', 'electron_flop', 'electron_cart'],
@@ -31,6 +31,14 @@ def rows(xml):
         out.append([(s.findtext('description') or s.get('name')).strip(), (s.findtext('year') or '').strip(), (s.findtext('publisher') or '').strip(),
                     s.get('name'), s.get('cloneof', ''), {'no': 'n', 'partial': 'p'}.get(sup, '')])
     return r.get('description'), out
+
+
+# Platforms MAME has no list for, by hand: title, year, author (only what is certain; empty is fine)
+BY_HAND = {
+    'Glulx': [('A Thing of Wretchedness', '2023', 'AKheon'), ('Alabaster', '2009', 'Emily Short and others'), ('Blue Lacuna', '2009', 'Aaron A. Reed'), ('City of Secrets', '2003', 'Emily Short'),
+              ('Coloratura', '2013', 'Lynnea Glasser'), ('Counterfeit Monkey', '2012', 'Emily Short'), ('Cragne Manor', '2018', 'Ryan Veeder, Jenni Polodna and others'), ('Eat Me', '2017', 'Chandler Groover'),
+              ('Hadean Lands', '2014', 'Andrew Plotkin'), ('Kerkerkruip', '2011', 'Victor Gijsbers and others'), ("Rover's Day Out", '2009', 'Jack Welch and Ben Collins-Sussman'), ('Six', '2011', 'Wade Clarke')],
+}
 
 
 mame, dat = sys.argv[1], sys.argv[2]
@@ -53,6 +61,10 @@ for name, lists in LISTS.items():
     games.sort(key=lambda g: g[0].lower())
     head['platforms'][name] = {'from': 'MAME software lists: ' + ', '.join(texts), 'count': len(games)}
     body[name] = json.dumps(games, ensure_ascii=False, separators=(',', ':'))
+    print(name, len(games))
+for name, games in BY_HAND.items():
+    head['platforms'][name] = {'from': 'By hand', 'count': len(games)}
+    body[name] = json.dumps([[t, y, w, t.lower().replace(' ', '-').replace("'", ''), '', ''] for t, y, w in games], ensure_ascii=False, separators=(',', ':'))
     print(name, len(games))
 head['platforms'] = dict(sorted(head['platforms'].items()))
 text = json.dumps(head, ensure_ascii=False, separators=(',', ':')) + '\n' + ''.join('%s\t%s\n' % (k, body[k]) for k in sorted(body))
