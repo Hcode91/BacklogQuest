@@ -19,7 +19,8 @@ class PlatformMatchTest {
         assertEquals("Windows PC", m.of("PC"))
         assertEquals("Pico-8", m.of("pico 8"))
         assertEquals("Commodore PET", m.of("PET 2001"))
-        assertNull(m.of("Exidy Sorcerer"))
+        assertEquals("Exidy Sorcerer", m.of("Exidy Sorcerer"))
+        assertNull(m.of("Sord M5"))
     }
 
     @Test fun ownNamesBeatAliases() {
