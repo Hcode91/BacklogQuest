@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 LISTS = {
     'Matra Alice 32': ['alice32'], 'Matra Alice 90': ['alice90', 'alice32'], 'Apple I': ['apple1'], 'Apple IIGS': ['apple2gs_flop_orig', 'apple2gs_flop_clcracked', 'apple2gs_flop_misc'], 'Luxor ABC 80': ['abc80_flop', 'abc80_cass', 'abc80_quik'],
     'Acorn Atom': ['atom_cass', 'atom_flop', 'atom_rom'], 'Camputers Lynx': ['camplynx_cass', 'camplynx_flop'], 'Casio PV-1000': ['pv1000'], 'Philips CD-i': ['cdi'], 'Fairchild Channel F': ['channelf'], 'Bandai RX-78 Gundam': ['rx78_cart', 'rx78_cass'],
+    'Commodore CDTV': ['cdtv'], 'EACA Colour Genie': ['cgenie_cass'], 'Commodore 16': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore Plus/4': ['plus4_cart', 'plus4_cass', 'plus4_flop'], 'Commodore PET': ['pet_cass', 'pet_flop'],
+    'Compucolor II': ['compclr2_flop'], 'VTech CreatiVision': ['crvision'], 'DAI Personal Computer': ['dai_cass'], 'Enterprise 64 / 128': ['ep64_flop', 'ep64_cart'],
     'Amstrad PCW 8256': ['pcw'], 'Amstrad PCW 9512': ['pcw'], 'Acorn Electron': ['electron_cass', 'electron_flop', 'electron_cart'],
 }
 
