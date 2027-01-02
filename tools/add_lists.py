@@ -37,6 +37,7 @@ def rows(xml):
 BY_HAND = {
     'HP 48SX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
     'HP 48GX': [('Babal', '', 'U-Foot'), ('Dark Star', '', ''), ('Island', '', '')],
+    'Nuon': [('Ballistic', '', ''), ('Crayon Shin-chan 3', '', ''), ('Freefall 3050 A.D.', '', ''), ('Iron Soldier 3', '', ''), ('Merlin Racing', '', ''), ('Space Invaders X.L.', '', ''), ('Tempest 3000', '', ''), ('The Next Tetris', '', '')],
     'Magnavox Odyssey': [('Table Tennis', '', 'Magnavox'), ('Tennis', '', 'Magnavox'), ('Hockey', '', 'Magnavox'), ('Football', '', 'Magnavox'), ('Ski', '', 'Magnavox'), ('Submarine', '', 'Magnavox'), ('Cat and Mouse', '', 'Magnavox'), ('Haunted House', '', 'Magnavox'), ('Analogic', '', 'Magnavox'), ('Roulette', '', 'Magnavox'), ('Simon Says', '', 'Magnavox'), ('Volleyball', '', 'Magnavox'), ('Handball', '', 'Magnavox'), ('Shootout', '', 'Magnavox'), ('Shooting Gallery', '', 'Magnavox')],
     'HP 49G': [('Trilogy', '', 'M. Schallner')],
     'Hugo': [('Aggravatron', '', ''), ("Cryptozookeeper", '2011', 'Robb Sherwin'), ('Fallacy of Dawn', '2001', 'Robb Sherwin'), ('Future Boy!', '2004', 'Kent Tessman and others'), ('Guilty Bastards', '1998', 'Kent Tessman'), ('Necrotic Drift', '2004', 'Robb Sherwin'), ('Spur', '1998', 'Kent Tessman')],
